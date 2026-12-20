@@ -31,12 +31,13 @@ identity for repeat builds. Permissions may reset when ad hoc builds change.
   after that delay should cancel it. Both also accepts the configured taps.
 - Check sleep/wake during a hold and verify the next gesture still works.
 
-## First dictation
+## Planned: offline transcription
 
-Double-tap right Command to start, tap once to finish, or press Escape to
-discard. Using Command with another key must never count as a tap.
+The first transcription milestone is a local audio file. The menu bar app
+and `cue transcribe` will share a Swift library and installed model files.
+The initial target is Cohere Transcribe 2 Nano via FluidAudio and Core ML.
+After an explicit model download, transcription should work offline with
+the app closed and without microphone or keyboard permissions.
 
-The first end-to-end test will use Cohere Transcribe 2 Nano in clean mode
-through FluidAudio. Compare it with Parakeet Ultra and Cohere Transcribe 2
-on the same recordings before choosing a default. Fetch pinned model files
-from Hugging Face and run inference offline.
+Live dictation will use the same engine. Optional cleanup will require a
+separate model download.
