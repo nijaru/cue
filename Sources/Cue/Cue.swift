@@ -5,7 +5,7 @@ struct Cue: App {
     @StateObject private var monitor = ShortcutMonitor()
 
     var body: some Scene {
-        MenuBarExtra("Cue", systemImage: monitor.active ? "stop.circle.fill" : "waveform") {
+        MenuBarExtra("Cue", systemImage: monitor.session.recording ? "stop.circle.fill" : "waveform") {
             Button(monitor.enabled ? "Disable Shortcut" : "Enable Shortcut") { monitor.toggle() }
             if monitor.unavailable {
                 Text("Allow Input Monitoring for Cue, then reopen it.")
