@@ -2,8 +2,9 @@
 
 Local dictation for macOS. Requires macOS 15 or later and Swift 6.
 
-The prototype tests right Command gestures with a menu bar indicator.
-It doesn't record audio or transcribe. Monitoring starts off on every launch.
+The CLI transcribes local English audio files. The menu bar prototype
+tests right Command gestures with an indicator. It doesn't yet record
+audio or transcribe. Monitoring starts off on every launch.
 
 ## Development
 
@@ -31,13 +32,23 @@ identity for repeat builds. Permissions may reset when ad hoc builds change.
   after that delay should cancel it. Both also accepts the configured taps.
 - Check sleep/wake during a hold and verify the next gesture still works.
 
-## Planned: offline transcription
+## File transcription
 
-The first transcription milestone is a local audio file. The menu bar app
-and `cue transcribe` will share a Swift library and installed model files.
-The initial target is Cohere Transcribe 2 Nano via FluidAudio and Core ML.
-After an explicit model download, transcription should work offline with
-the app closed and without microphone or keyboard permissions.
+Build once, then run the executable directly to avoid SwiftPM dependency
+resolution while offline:
 
-Live dictation will use the same engine. Optional cleanup will require a
-separate model download.
+```sh
+swift build --product cue
+.build/debug/cue models install nano  # ~454 MB from Hugging Face
+.build/debug/cue transcribe recording.m4a > transcript.txt
+```
+
+Installation verifies a pinned set of Cohere Transcribe 2 Nano q8 files
+under `~/Library/Application Support/Cue/Models/`. Run the install command
+again to check or repair them. Transcription never downloads models or
+requires the app, microphone, or Input Monitoring. Text goes to stdout;
+diagnostics go to stderr. Failures exit nonzero.
+
+CueCore decodes up to one hour of audio into memory and uses FluidAudio's
+multi-window Core ML recognizer in English clean mode. This is recognition,
+not a separate cleanup model. The file picker and live capture are planned.

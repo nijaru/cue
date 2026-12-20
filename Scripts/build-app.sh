@@ -1,10 +1,10 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-swift build --product Cue
+swift build --product CueApp
 app=.build/Cue.app
 mkdir -p "$app/Contents/MacOS"
-cp "$(swift build --show-bin-path)/Cue" "$app/Contents/MacOS/Cue"
+cp "$(swift build --show-bin-path)/CueApp" "$app/Contents/MacOS/Cue"
 cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0">
