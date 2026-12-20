@@ -43,7 +43,8 @@ public enum Transcription {
         try Task.checkCancellation()
         let result = try await CoherePipeline().transcribeLong(
             audio: samples, models: models, language: .english, transcriptMode: .clean,
-            skipSilentWindows: true)
+            // Overlap matching can collapse repeated instructions across a boundary.
+            chunking: .pauseAligned(), skipSilentWindows: true)
         try Task.checkCancellation()
         guard result.cappedWindows == 0 else { throw CueError.truncated }
         return result.text
