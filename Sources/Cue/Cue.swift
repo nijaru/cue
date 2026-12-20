@@ -2,8 +2,15 @@ import SwiftUI
 
 @main
 struct Cue: App {
+    @StateObject private var monitor = ShortcutMonitor()
+
     var body: some Scene {
-        MenuBarExtra("Cue", systemImage: "waveform") {
+        MenuBarExtra("Cue", systemImage: monitor.active ? "stop.circle.fill" : "waveform") {
+            Button(monitor.enabled ? "Disable Shortcut" : "Enable Shortcut") { monitor.toggle() }
+            if monitor.unavailable {
+                Text("Allow Input Monitoring for Cue, then reopen it.")
+            }
+            Divider()
             SettingsLink()
                 .keyboardShortcut(",")
             Divider()
@@ -11,7 +18,7 @@ struct Cue: App {
                 .keyboardShortcut("q")
         }
         Settings {
-            ShortcutSettings()
+            ShortcutSettings(monitor: monitor)
         }
     }
 }
@@ -25,6 +32,7 @@ enum Activation: String, CaseIterable {
 }
 
 struct ShortcutSettings: View {
+    let monitor: ShortcutMonitor
     @AppStorage("activation") private var activation = Activation.tap
     @AppStorage("doubleTap") private var doubleTap = true
 
@@ -41,6 +49,8 @@ struct ShortcutSettings: View {
                 Toggle("Double-tap", isOn: $doubleTap)
             }
         }
+        .onChange(of: activation) { monitor.reset() }
+        .onChange(of: doubleTap) { monitor.reset() }
         .formStyle(.grouped)
         .frame(width: 380)
         .fixedSize(horizontal: false, vertical: true)
