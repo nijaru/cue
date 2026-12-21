@@ -156,6 +156,36 @@ struct SetupSettings: View {
     @AppStorage("doubleTap") private var doubleTap = true
 
     var body: some View {
+        TabView {
+            dictationSettings
+                .tabItem { Label("Dictation", systemImage: "waveform") }
+            Form {
+                ModelSettings(setup: setup)
+                GeneralSettings(presence: presence)
+            }
+            .formStyle(.grouped)
+            .tabItem { Label("General", systemImage: "gearshape") }
+        }
+        .frame(width: 470, height: 490)
+        .onChange(of: setup.status) { guide.refresh(setup.status) }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didActivateApplicationNotification)) { notification in
+            guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                  app.processIdentifier != getpid(), app.bundleIdentifier != "com.apple.systempreferences" else { return }
+            guide.dismiss()
+        }
+        .onChange(of: automaticInsertion) { setup.refresh() }
+        .onChange(of: activation) { setup.monitor.reset() }
+        .onChange(of: doubleTap) { setup.monitor.reset() }
+        // System Settings grants access asynchronously, often while Cue is inactive.
+        .task {
+            while !Task.isCancelled {
+                setup.pollPermissions()
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+
+    private var dictationSettings: some View {
         Form {
             if setup.status.needsPermissions {
                 Section {
@@ -178,20 +208,7 @@ struct SetupSettings: View {
                         .foregroundStyle(.primary, .orange)
                 }
             }
-            if setup.status.accessibility {
-                Section("Dictation") {
-                    Toggle("Insert text automatically", isOn: $automaticInsertion)
-                        .disabled(setup.dictation.session.phase != .idle)
-                        .help("If Cue can’t insert text, it copies it to the clipboard instead.")
-                }
-            }
-            if setup.status.microphone {
-                Section("Audio") {
-                    MicrophonePicker()
-                    FeedbackSettings()
-                }
-            }
-            Section("Shortcut") {
+            Section("Dictation") {
                 ShortcutRecorder(setup: setup)
                 if setup.binding != nil {
                     if setup.status.shouldTryShortcut && !setup.status.shortcutActive && !setup.status.needsInputMonitoring {
@@ -209,29 +226,21 @@ struct SetupSettings: View {
                             .disabled(setup.dictation.session.phase != .idle)
                     }
                 }
+                if setup.status.accessibility {
+                    Toggle("Auto-insert", isOn: $automaticInsertion)
+                        .disabled(setup.dictation.session.phase != .idle)
+                        .help("Insert at the cursor. When off, copy to the clipboard instead.")
+                }
             }
-            ModelSettings(setup: setup)
-            GeneralSettings(presence: presence)
+            if setup.status.microphone {
+                Section("Recording") {
+                    MicrophonePicker()
+                    FeedbackSettings()
+                }
+            }
         }
         .formStyle(.grouped)
-        .frame(width: 450, height: 620)
-        .onChange(of: setup.status) { guide.refresh(setup.status) }
         .onDisappear { guide.dismiss() }
-        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didActivateApplicationNotification)) { notification in
-            guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
-                  app.processIdentifier != getpid(), app.bundleIdentifier != "com.apple.systempreferences" else { return }
-            guide.dismiss()
-        }
-        .onChange(of: automaticInsertion) { setup.refresh() }
-        .onChange(of: activation) { setup.monitor.reset() }
-        .onChange(of: doubleTap) { setup.monitor.reset() }
-        // System Settings grants access asynchronously, often while Cue is inactive.
-        .task {
-            while !Task.isCancelled {
-                setup.pollPermissions()
-                try? await Task.sleep(for: .seconds(1))
-            }
-        }
     }
 
     private func requestMicrophone() {

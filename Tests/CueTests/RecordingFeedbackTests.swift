@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import Cue
 
@@ -35,20 +36,36 @@ struct RecordingFeedbackTests {
         }
     }
 
-    @Test func optInAndPairedSounds() {
+    @Test func playsOnlyOnceWhenRecordingBecomesReady() {
         let f = Fixture()
         let feedback = f.make()
         feedback.start()
         feedback.stop()
         #expect(f.sounds.isEmpty)
-        f.settings.sounds = true
+        f.settings.startSound = .glass
         feedback.start()
         feedback.start()
-        f.settings.sounds = false
         feedback.stop()
         feedback.stop()
-        #expect(f.sounds == [.start, .stop])
+        #expect(f.sounds == [.glass])
+        f.settings.startSound = .ping
+        feedback.start()
+        feedback.stop()
+        #expect(f.sounds == [.glass, .ping])
         #expect(f.opened.isEmpty)
+    }
+
+    @Test func startSoundOverridesLegacyToggle() throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        #expect(RecordingFeedback.Preferences.saved(defaults).startSound == .none)
+        defaults.set(true, forKey: "recordingSounds")
+        #expect(RecordingFeedback.Preferences.saved(defaults).startSound == .pop)
+        defaults.set("None", forKey: "startSound")
+        #expect(RecordingFeedback.Preferences.saved(defaults).startSound == .none)
+        defaults.set("Purr", forKey: "startSound")
+        #expect(RecordingFeedback.Preferences.saved(defaults).startSound == .purr)
     }
 
     @Test func relativeRampRestoresOriginalDeviceAtStop() async {

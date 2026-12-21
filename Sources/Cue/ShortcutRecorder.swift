@@ -23,7 +23,7 @@ struct ShortcutRecorder: View {
                 }
             }
         } label: {
-            Text("Dictation shortcut")
+            Text("Shortcut")
             if invalid { Text("Use a modifier, function key or key combination.") }
             else if listener != nil { Text("Esc to cancel") }
         }

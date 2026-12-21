@@ -5,13 +5,14 @@ import SwiftUI
 struct FeedbackSettings: View {
     @AppStorage("recordingOutput") private var mode = RecordingFeedback.Mode.unchanged
     @AppStorage("recordingDimLevel") private var level = 0.2
-    @AppStorage("recordingSounds") private var sounds = false
+    @AppStorage("startSound") private var startSound = RecordingFeedback.Preferences.saved().startSound
 
     var body: some View {
-        Toggle("Lower system volume while recording", isOn: Binding(
+        Toggle("Lower volume", isOn: Binding(
             get: { mode != .unchanged },
             set: { mode = $0 ? (level == 0 ? .mute : .dim) : .unchanged }
         ))
+        .help("Reduce system volume while recording.")
         if mode != .unchanged {
             LabeledContent("Lower to") {
                 HStack(spacing: 8) {
@@ -22,34 +23,58 @@ struct FeedbackSettings: View {
                     .labelStyle(.iconOnly).buttonStyle(.plain).help("Mute")
                     Slider(value: Binding(
                         get: { mode == .mute ? 0 : level },
-                        set: { level = $0; mode = $0 == 0 ? .mute : .dim }
-                    ), in: 0...0.95, step: 0.05)
+                        set: {
+                            level = ($0 * 100).rounded() / 100
+                            mode = level == 0 ? .mute : .dim
+                        }
+                    ), in: 0...0.99)
                     .accessibilityLabel("Volume while recording")
                     Text(mode == .mute ? "Mute" : level.formatted(.percent.precision(.fractionLength(0))))
                         .monospacedDigit().foregroundStyle(.secondary).frame(width: 42, alignment: .trailing)
                 }
             }
         }
-        Toggle("Play start and stop sounds", isOn: $sounds)
+        Picker("Start sound", selection: $startSound) {
+            Text("Off").tag(RecordingFeedback.Sound.none)
+            Divider()
+            ForEach(RecordingFeedback.Sound.allCases.dropFirst(), id: \.self) { sound in
+                Text(verbatim: sound.rawValue).tag(sound)
+            }
+        }
+        .onChange(of: startSound) { startSound.play() }
     }
 }
 
 @MainActor
 final class RecordingFeedback {
     enum Mode: String { case unchanged, dim, mute }
-    enum Sound { case start, stop }
+    enum Sound: String, CaseIterable {
+        case none = "None"
+        case basso = "Basso", blow = "Blow", bottle = "Bottle", frog = "Frog", funk = "Funk"
+        case glass = "Glass", hero = "Hero", morse = "Morse", ping = "Ping", pop = "Pop"
+        case purr = "Purr", sosumi = "Sosumi", submarine = "Submarine", tink = "Tink"
+
+        @MainActor private static var playing: NSSound?
+
+        @MainActor func play() {
+            Self.playing?.stop()
+            Self.playing = self == .none ? nil : NSSound(named: rawValue)
+            Self.playing?.volume = 0.35
+            Self.playing?.play()
+        }
+    }
 
     struct Preferences {
         var mode: Mode = .unchanged
         var level: Double = 0.2
-        var sounds = false
+        var startSound = Sound.none
 
-        static func saved() -> Self {
-            let defaults = UserDefaults.standard
+        static func saved(_ defaults: UserDefaults = .standard) -> Self {
+            let legacy = defaults.bool(forKey: "recordingSounds")
             let level = defaults.double(forKey: "recordingDimLevel")
             return Self(mode: Mode(rawValue: defaults.string(forKey: "recordingOutput") ?? "") ?? .unchanged,
                         level: level > 0 && level < 1 ? level : 0.2,
-                        sounds: defaults.bool(forKey: "recordingSounds"))
+                        startSound: defaults.string(forKey: "startSound").flatMap(Sound.init(rawValue:)) ?? (legacy ? .pop : .none))
         }
     }
 
@@ -81,16 +106,13 @@ final class RecordingFeedback {
     private let open: (Mode) -> Output?
     private let play: (Sound) -> Void
     private let pause: @MainActor (Duration) async throws -> Void
-    private var active: Preferences?
+    private var active = false
     private var changes: [AudioDeviceID: Change] = [:]
     private(set) var ramp: Task<Void, Never>?
 
     convenience init() {
-        self.init(preferences: Preferences.saved, open: Output.system, play: { event in
-            let sound = NSSound(named: event == .start ? "Pop" : "Tink")
-            sound?.volume = 0.35
-            sound?.play()
-        }, pause: { try await Task.sleep(for: $0) })
+        self.init(preferences: { Preferences.saved() }, open: Output.system,
+                  play: { $0.play() }, pause: { try await Task.sleep(for: $0) })
     }
 
     init(preferences: @escaping () -> Preferences, open: @escaping (Mode) -> Output?,
@@ -102,11 +124,11 @@ final class RecordingFeedback {
     }
 
     func start() {
-        guard active == nil else { return }
+        guard !active else { return }
         restore()
         let settings = preferences()
-        active = settings
-        if settings.sounds { play(.start) }
+        active = true
+        if settings.startSound != .none { play(settings.startSound) }
         guard settings.mode != .unchanged, let output = open(settings.mode), changes[output.id] == nil,
               let original = output.read(), original > 0, original <= 1 else { return }
 
@@ -116,7 +138,7 @@ final class RecordingFeedback {
         ramp = Task { [weak self, pause] in
             for step in 1...steps {
                 // Let the short start cue through before engaging hardware mute.
-                if step > 1 || (mute && settings.sounds) {
+                if step > 1 || (mute && settings.startSound != .none) {
                     do { try await pause(.milliseconds(step == 1 ? 100 : 16)) } catch { return }
                 }
                 let t = Float(step) / Float(steps)
@@ -155,8 +177,7 @@ final class RecordingFeedback {
         ramp?.cancel()
         ramp = nil
         restore() // Synchronous: this may be the last call before termination.
-        if active?.sounds == true { play(.stop) }
-        active = nil
+        active = false
     }
 
     private func restore() {

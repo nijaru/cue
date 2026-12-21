@@ -54,10 +54,11 @@ microphone in Settings to override this, including Bluetooth. Cue won't
 silently substitute another device if it disconnects. Check the microphone indicator
 turns off on stop or discard, including during transcription.
 
-Turn on **Lower system volume while recording** to reduce playback to a
-percentage of its original volume. Click the muted speaker to mute instead.
-Cue attempts to restore the original device on stop or discard without
-overriding manual edits. Volume changes and start/stop sounds default to off.
+In **Settings → Dictation**, turn on **Lower volume** to reduce system
+playback to a percentage of its original volume. Click the muted speaker
+to mute instead. Cue attempts to restore the original device on stop or
+discard without overriding manual edits. **Start sound** previews your selection
+and plays once when the microphone is ready. It defaults to **Off**.
 
 Live takes shorter than 150 ms or effectively silent skip inference.
 Cue trims only quiet edges, keeping 200 ms of context and internal pauses.
@@ -107,7 +108,7 @@ The script doesn't create certificates or change trust settings.
 
 ## Speech models
 
-Settings and the CLI share the selected recognizer and its installed files.
+**Settings → General** and the CLI share the selected recognizer and its installed files.
 Nano q8 (454 MB) is the default. Parakeet Ultra (632 MB) is an optional
 alternative. **Download** installs a model; **Use** loads it before changing
 the selection. The app preloads the installed selection at launch, warms it

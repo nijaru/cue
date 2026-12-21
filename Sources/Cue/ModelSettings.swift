@@ -31,11 +31,12 @@ struct ModelSettings: View {
                     }
                 } label: {
                     Text(model.name)
-                    Text("\(model.size) · On device")
+                    Text(model == .nano ? "\(model.size) · Core ML · q8" : "\(model.size) · Core ML")
                 }
             }
             HStack {
                 Button("Import Model…", action: chooseFolder).disabled(operation != nil)
+                    .help("Import a Cohere Transcribe 2 Nano q8 or Parakeet Ultra Core ML folder.")
                 if operation != nil && pending == nil {
                     ProgressView().controlSize(.small)
                     Button("Cancel") { operation?.cancel() }
@@ -61,6 +62,8 @@ struct ModelSettings: View {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
+        panel.title = "Import Speech Model"
+        panel.message = "Choose the Core ML folder for Cohere Transcribe 2 Nano q8 (with vocab.json) or Parakeet Ultra (with parakeet_vocab.json)."
         panel.prompt = "Import"
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
