@@ -5,6 +5,8 @@ import Foundation
 /// Recognize engine contracts by their components, never by the folder name.
 enum LocalModel {
     private static let decoders: [CoherePipeline.DecoderVariant] = [.v5Int8, .v5, .v4, .v3, .v2, .v1]
+    // Prefer the rebuilt v3 encoder when an export also ships the original.
+    private static let encoders: [ParakeetEncoderPrecision] = [.int8V2, .int8, .int4]
     private static let cross = "cohere_cross_kv.mlmodelc"
 
     static func layout(in folder: URL) throws -> [String] {
@@ -22,7 +24,7 @@ enum LocalModel {
         let common = ["Preprocessor.mlmodelc", "Decoder.mlmodelc", "parakeet_vocab.json"]
         if names.isSuperset(of: common) {
             if names.contains("JointDecisionv3.mlmodelc"),
-               let encoder = ParakeetEncoderPrecision.allCases.map(\.encoderFileName).first(where: names.contains) {
+               let encoder = encoders.map(\.encoderFileName).first(where: names.contains) {
                 return common + [encoder, "JointDecisionv3.mlmodelc"]
             }
             if names.contains("JointDecision.mlmodelc") {
@@ -42,7 +44,7 @@ enum LocalModel {
             return try await Ultra.load(from: folder, version: .tdtJa)
         }
         if names.contains("JointDecisionv3.mlmodelc"),
-           let precision = ParakeetEncoderPrecision.allCases.first(where: { names.contains($0.encoderFileName) }) {
+           let precision = encoders.first(where: { names.contains($0.encoderFileName) }) {
             return try await Ultra.load(from: folder, version: .v3, precision: precision)
         }
         return try await Ultra.load(from: folder, version: names.contains("Encoder.mlmodelc") ? .v2 : .tdtCtc110m)

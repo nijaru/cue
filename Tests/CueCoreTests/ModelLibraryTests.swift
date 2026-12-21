@@ -26,6 +26,16 @@ struct ModelLibraryTests {
         }
     }
 
+    @Test func prefersRebuiltParakeetEncoderWhenSeveralArePresent() throws {
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let components = ["Preprocessor.mlmodelc", "Decoder.mlmodelc", "JointDecisionv3.mlmodelc", "parakeet_vocab.json"]
+        for name in components + ["Encoder.mlmodelc", "Encoder_v2.mlmodelc", "EncoderInt4.mlmodelc"] {
+            try Data().write(to: folder.appending(path: name))
+        }
+        #expect(try Set(LocalModel.layout(in: folder)) == Set(components + ["Encoder_v2.mlmodelc"]))
+    }
+
     @Test func invalidGraphNeverPublishes() async throws {
         let folder = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
