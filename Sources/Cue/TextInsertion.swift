@@ -2,26 +2,90 @@ import AppKit
 import ApplicationServices
 import Carbon.HIToolbox
 
-/// Keep an editor identity, never its contents. Only address that element;
-/// simulated keystrokes could land in a different app after the focus check.
+/// Capture only editor identity and a clipboard generation, never either one's text.
 @MainActor
 struct TextInsertion {
+    enum Write { case inserted, unsupported, rejected, uncertain }
+
     struct Editor {
         let pid: pid_t
         let identity: AnyHashable
-        let replaceSelection: @MainActor (String) -> Bool
+        let replaceSelection: @MainActor (String) -> Write
+        var paste: (@MainActor (Int) -> Write)?
     }
 
-    let focused: @MainActor () -> Editor?
+    struct Focus {
+        var editor: Editor?
+        var secure = false
+    }
 
-    func insert(_ text: String, into original: Editor?) -> String? {
-        guard let original, let current = focused(),
-              current.pid == original.pid, current.identity == original.identity else {
-            return "Not inserted. Use Copy Last."
+    struct Target {
+        let editor: Editor?
+        let generation: Int?
+    }
+
+    struct Clipboard {
+        let generation: @MainActor () -> Int
+        let copy: @MainActor (String, Int) -> Int?
+
+        static let system = Clipboard(generation: { NSPasteboard.general.changeCount }, copy: { text, expected in
+            let board = NSPasteboard.general
+            guard board.changeCount == expected, !IsSecureEventInputEnabled() else { return nil }
+            let token = board.prepareForNewContents(with: .currentHostOnly)
+            guard board.setString(text, forType: .string), board.changeCount == token else { return nil }
+            return token
+        })
+    }
+
+    private let inspect: @MainActor () -> Focus
+    private let clipboard: Clipboard?
+
+    init(clipboard: Clipboard? = nil, focused: @escaping @MainActor () -> Editor?) {
+        self.clipboard = clipboard
+        inspect = { Focus(editor: focused()) }
+    }
+
+    init(clipboard: Clipboard, inspect: @escaping @MainActor () -> Focus) {
+        self.clipboard = clipboard
+        self.inspect = inspect
+    }
+
+    static let system = TextInsertion(clipboard: .system, inspect: systemFocus)
+
+    func target(automatic: Bool = true) -> Target {
+        let focus = inspect()
+        return Target(editor: automatic && !focus.secure ? focus.editor : nil,
+                      generation: focus.secure ? nil : clipboard?.generation())
+    }
+
+    func insert(_ text: String, into target: Target) -> String? {
+        let current = inspect()
+        let manual = "Not inserted. Choose Copy Last in Cue."
+        guard !current.secure else { return manual }
+        var write = Write.unsupported
+        var paste: (@MainActor (Int) -> Write)?
+        // An editor can embed a terminal. Never submit control input to either.
+        if Self.safeForTerminal(text), let original = target.editor, let editor = current.editor,
+           original.pid == editor.pid, original.identity == editor.identity {
+            write = editor.replaceSelection(text)
+            if write == .inserted { return nil }
+            paste = editor.paste
         }
-        // A timeout doesn't tell us whether the editor applied the edit. Never retry.
-        guard current.replaceSelection(text) else { return "Check the editor before pasting again." }
-        return nil
+
+        // Leave a usable copy on failure. Never overwrite a newer user copy or
+        // retry a write that may already have landed (including an AX timeout).
+        guard let generation = target.generation, let clipboard,
+              clipboard.generation() == generation, let copied = clipboard.copy(text, generation) else {
+            return write == .uncertain ? "Check the editor before pasting again." : manual
+        }
+        if write == .unsupported, let paste, clipboard.generation() == copied {
+            write = paste(copied)
+        }
+        switch write {
+        case .inserted: return nil
+        case .unsupported, .rejected: return "Copied to clipboard."
+        case .uncertain: return "Copied. Check the editor before pasting again."
+        }
     }
 
     static func supports(role: String, subrole: String?, secureInput: Bool) -> Bool {
@@ -29,38 +93,90 @@ struct TextInsertion {
             && [kAXTextAreaRole, kAXTextFieldRole, kAXComboBoxRole].contains(role)
     }
 
-    static func systemFocus() -> Editor? {
-        guard AXIsProcessTrusted(), let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier,
-              pid != getpid() else { return nil }
+    // Terminal surfaces may expose a group rather than a writable text area.
+    // Never replace terminal scrollback or paste a line break into a shell.
+    static func terminalSurface(bundle: String?, role: String) -> Bool {
+        guard let bundle, ["com.superlogical.rex", "com.apple.Terminal", "com.googlecode.iterm2",
+                           "com.mitchellh.ghostty"].contains(bundle) else { return false }
+        return [kAXTextAreaRole, kAXGroupRole, kAXScrollAreaRole, kAXUnknownRole].contains(role)
+    }
+
+    static func safeForTerminal(_ text: String) -> Bool {
+        text.rangeOfCharacter(from: CharacterSet.controlCharacters.union(.newlines)) == nil
+    }
+
+    private static func systemFocus() -> Focus {
+        guard !IsSecureEventInputEnabled() else { return Focus(secure: true) }
+        guard AXIsProcessTrusted(), let front = NSWorkspace.shared.frontmostApplication,
+              front.processIdentifier != getpid() else { return Focus() }
+        let pid = front.processIdentifier
         let app = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(app, 0.05)
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute as CFString, &value) == .success,
-              let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
-        let element = value as! AXUIElement
-        AXUIElementSetMessagingTimeout(element, 0.05)
+        AXUIElementSetMessagingTimeout(app, 0.1)
+        guard let element = child(app, kAXFocusedUIElementAttribute) else { return Focus() }
+        AXUIElementSetMessagingTimeout(element, 0.1)
         var owner: pid_t = 0
-        var role: CFTypeRef?
-        var subrole: CFTypeRef?
-        var writable = DarwinBoolean(false)
-        let selected = kAXSelectedTextAttribute as CFString
         guard AXUIElementGetPid(element, &owner) == .success, owner == pid,
-              AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role) == .success,
-              let role = role as? String else { return nil }
+              let role = attribute(element, kAXRoleAttribute) as? String else { return Focus() }
+        var subrole: CFTypeRef?
         switch AXUIElementCopyAttributeValue(element, kAXSubroleAttribute as CFString, &subrole) {
-        case .success: guard subrole is String else { return nil }
+        case .success: guard subrole is String else { return Focus() }
         case .attributeUnsupported, .noValue: break
-        default: return nil
+        default: return Focus()
         }
-        guard supports(role: role, subrole: subrole as? String, secureInput: IsSecureEventInputEnabled()),
-              AXUIElementIsAttributeSettable(element, selected, &writable) == .success, writable.boolValue,
-              NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return nil }
-        return Editor(pid: pid, identity: element) { text in
-            var focused: CFTypeRef?
-            guard AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
-                  let focused, CFEqual(focused, element), !IsSecureEventInputEnabled(),
-                  NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return false }
-            return AXUIElementSetAttributeValue(element, selected, text as CFString) == .success
+        if subrole as? String == kAXSecureTextFieldSubrole { return Focus(secure: true) }
+        let terminal = terminalSurface(bundle: front.bundleIdentifier, role: role)
+        guard terminal || supports(role: role, subrole: subrole as? String, secureInput: false),
+              NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return Focus() }
+
+        func stillFocused() -> Bool {
+            guard let current = child(app, kAXFocusedUIElementAttribute), CFEqual(current, element),
+                  !IsSecureEventInputEnabled(), NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
+            else { return false }
+            return true
+        }
+
+        return Focus(editor: Editor(pid: pid, identity: element, replaceSelection: { text in
+            if terminal { return .unsupported }
+            let selected = kAXSelectedTextAttribute as CFString
+            var writable = DarwinBoolean(false)
+            guard AXUIElementIsAttributeSettable(element, selected, &writable) == .success,
+                  writable.boolValue else { return .unsupported }
+            guard stillFocused() else { return .rejected }
+            switch AXUIElementSetAttributeValue(element, selected, text as CFString) {
+            case .success: return .inserted
+            case .attributeUnsupported, .notImplemented: return .unsupported
+            default: return .uncertain
+            }
+        }, paste: { generation in
+            guard let item = pasteItem(in: app),
+                  stillFocused(), NSPasteboard.general.changeCount == generation
+            else { return .unsupported }
+            return AXUIElementPerformAction(item, kAXPressAction as CFString) == .success ? .inserted : .uncertain
+        }))
+    }
+
+    private static func attribute(_ element: AXUIElement, _ key: String) -> CFTypeRef? {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, key as CFString, &value) == .success else { return nil }
+        return value
+    }
+
+    private static func child(_ element: AXUIElement, _ key: String) -> AXUIElement? {
+        guard let value = attribute(element, key), CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+        return (value as! AXUIElement)
+    }
+
+    // Address the editor's own Paste command. Don't send global keys or Return.
+    private static func pasteItem(in app: AXUIElement) -> AXUIElement? {
+        func children(_ item: AXUIElement) -> [AXUIElement] {
+            attribute(item, kAXChildrenAttribute) as? [AXUIElement] ?? []
+        }
+        guard let bar = child(app, kAXMenuBarAttribute),
+              let edit = children(bar).first(where: { attribute($0, kAXTitleAttribute) as? String == "Edit" }),
+              let menu = children(edit).first else { return nil }
+        return children(menu).first { item in
+            attribute(item, kAXTitleAttribute) as? String == "Paste"
+                && attribute(item, kAXEnabledAttribute) as? Bool == true
         }
     }
 }

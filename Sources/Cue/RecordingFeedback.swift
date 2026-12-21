@@ -8,22 +8,29 @@ struct FeedbackSettings: View {
     @AppStorage("recordingSounds") private var sounds = false
 
     var body: some View {
-        Picker("During recording", selection: $mode) {
-            Text("Unchanged").tag(RecordingFeedback.Mode.unchanged)
-            Text("Dim").tag(RecordingFeedback.Mode.dim)
-            Text("Mute").tag(RecordingFeedback.Mode.mute)
-        }
-        if mode == .dim {
-            LabeledContent("Dim to") {
-                HStack {
-                    Slider(value: $level, in: 0.05...0.95, step: 0.05)
-                        .accessibilityLabel("Dim to")
-                    Text(level, format: .percent.precision(.fractionLength(0)))
-                        .monospacedDigit().foregroundStyle(.secondary)
+        Toggle("Lower system volume while recording", isOn: Binding(
+            get: { mode != .unchanged },
+            set: { mode = $0 ? (level == 0 ? .mute : .dim) : .unchanged }
+        ))
+        if mode != .unchanged {
+            LabeledContent("Lower to") {
+                HStack(spacing: 8) {
+                    Button("Mute", systemImage: "speaker.slash.fill") {
+                        mode = .mute
+                        level = 0
+                    }
+                    .labelStyle(.iconOnly).buttonStyle(.plain).help("Mute")
+                    Slider(value: Binding(
+                        get: { mode == .mute ? 0 : level },
+                        set: { level = $0; mode = $0 == 0 ? .mute : .dim }
+                    ), in: 0...0.95, step: 0.05)
+                    .accessibilityLabel("Volume while recording")
+                    Text(mode == .mute ? "Mute" : level.formatted(.percent.precision(.fractionLength(0))))
+                        .monospacedDigit().foregroundStyle(.secondary).frame(width: 42, alignment: .trailing)
                 }
             }
         }
-        Toggle("Play feedback sounds", isOn: $sounds)
+        Toggle("Play start and stop sounds", isOn: $sounds)
     }
 }
 

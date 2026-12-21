@@ -37,14 +37,16 @@ Choose **Start Dictation**. Wait for the floating level meter before speaking.
 Hover over the pill to reveal the red Stop button and × to discard.
 You can also choose **Stop Dictation** from the menu. Release a held
 shortcut to transcribe. A slow transcription reveals its Cancel control.
-Cue replaces the current selection in the original
-editor only if it's still focused and supports direct text replacement.
-It skips secure fields and doesn't send keystrokes or press Return.
+Cue first tries to replace the selection in the original, still-focused
+editor. If direct replacement isn't supported, Cue copies the text and
+tries the editor’s **Edit → Paste** command. It never simulates keystrokes
+or presses Return. Multiline dictation is copy-only.
 
-**Paste Last** targets the currently focused editor. Both actions use
-Accessibility, not the clipboard. For unsupported editors, including some
-terminals, use **Copy Last** and paste manually. The last successful
-dictation stays in memory until replaced or the app quits.
+With automatic insertion off or the editor unavailable, Cue copies the
+result instead. Automatic copying skips detected secure fields and won't
+overwrite something you copied during dictation. **Copy Last** and
+**Paste Last** let you recover the last result until it's replaced or Cue
+quits. Paste Last targets the currently focused editor.
 
 Automatic uses the default input unless it’s Bluetooth, then prefers a
 built-in microphone or another non-Bluetooth input. Select a specific
@@ -52,11 +54,12 @@ microphone in Settings to override this, including Bluetooth. Cue won't
 silently substitute another device if it disconnects. Check the microphone indicator
 turns off on stop or discard, including during transcription.
 
-The optional **During recording** setting dims or mutes supported system
-outputs. Dim is relative to the starting volume. Cue attempts to restore
-the original device on stop or discard without overriding manual edits.
-Unchanged is the default. Feedback sounds are off by default.
-Shorter than 150 ms or effectively silent live takes skip inference.
+Turn on **Lower system volume while recording** to reduce playback to a
+percentage of its original volume. Click the muted speaker to mute instead.
+Cue attempts to restore the original device on stop or discard without
+overriding manual edits. Volume changes and start/stop sounds default to off.
+
+Live takes shorter than 150 ms or effectively silent skip inference.
 Cue trims only quiet edges, keeping 200 ms of context and internal pauses.
 
 ## Manual shortcut check
@@ -88,8 +91,9 @@ The script doesn't create certificates or change trust settings.
   Copy Last still offers the prior successful result after cancellation.
 - In a scratch TextEdit document, check insertion and selection replacement.
   Change focus to a second document before stopping: neither document
-  should change. Try Paste Last in the second document. Check that the
-  clipboard remains untouched until you explicitly use Copy Last.
+  should change. Check the result was copied. Try Paste Last in the second
+  document. Repeat while copying something else during the take: Cue should
+  preserve the newer clipboard contents. Verify Copy Last recovers the text.
 - Try left Command, both Commands, Command-C, Command-Tab and Command-click.
   None should toggle the indicator, even after one right Command tap.
 - In Settings, try Tap with Double-tap off, Hold, and Both. In Hold mode,

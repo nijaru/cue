@@ -34,7 +34,7 @@ struct LiveDictationTests {
         let started = AsyncStream<Void>.makeStream()
         var edits: [String] = []
         let insertion = TextInsertion {
-            TextInsertion.Editor(pid: 1, identity: "editor") { edits.append($0); return true }
+            TextInsertion.Editor(pid: 1, identity: "editor") { edits.append($0); return .inserted }
         }
         let live = LiveDictation(insertion: insertion, record: { take in
             await take.ready()
@@ -101,7 +101,7 @@ struct LiveDictationTests {
         let insertion = TextInsertion {
             TextInsertion.Editor(pid: 1, identity: "editor") { _ in
                 Issue.record("Inserted a cancelled transcript")
-                return true
+                return .inserted
             }
         }
         let live = LiveDictation(insertion: insertion, record: { take in

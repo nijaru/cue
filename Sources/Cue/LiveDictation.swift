@@ -44,7 +44,7 @@ final class LiveDictation {
 
     func pasteLast() {
         guard session.phase == .idle, let last else { return }
-        message = insertion.insert(last, into: insertion.focused())
+        message = insertion.insert(last, into: insertion.target())
     }
 
     func reset(shortcut: Shortcut) {
@@ -66,7 +66,7 @@ final class LiveDictation {
                 self?.startedAt = Date()
             }
             self.take = take
-            let target = automaticInsertion ? insertion.focused() : nil
+            let target = insertion.target(automatic: automaticInsertion)
             let model = SpeechModel.selected
             if recognize == nil {
                 Task(priority: .utility) { try? await Transcription.prewarm(model) }
@@ -98,7 +98,7 @@ final class LiveDictation {
         startedAt = nil
     }
 
-    private func run(_ take: Recording, id: UUID, target: TextInsertion.Editor?, model: SpeechModel) async {
+    private func run(_ take: Recording, id: UUID, target: TextInsertion.Target, model: SpeechModel) async {
         do {
             try Task.checkCancellation()
             if recognize == nil && !model.installed { throw CueError.missingModel }
@@ -115,7 +115,7 @@ final class LiveDictation {
                     message = "No speech detected."
                 } else {
                     last = text
-                    if automaticInsertion { message = insertion.insert(text, into: target) }
+                    message = insertion.insert(text, into: target)
                 }
                 work = nil
             }

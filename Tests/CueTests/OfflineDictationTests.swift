@@ -37,7 +37,7 @@ func offlineDictation() async throws {
     var edits: [String] = []
     let started = AsyncStream<Void>.makeStream()
     let live = LiveDictation(insertion: TextInsertion {
-        TextInsertion.Editor(pid: 1, identity: "test") { edits.append($0); return true }
+        TextInsertion.Editor(pid: 1, identity: "test") { edits.append($0); return .inserted }
     }, record: { take in
         await take.ready()
         started.continuation.yield()

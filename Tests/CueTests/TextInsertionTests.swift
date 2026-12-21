@@ -5,6 +5,108 @@ import Testing
 @Suite(.timeLimit(.minutes(1)))
 @MainActor
 struct TextInsertionTests {
+    @MainActor
+    private final class Fixture {
+        var version = 1
+        var copies: [String] = []
+        var writes: [String] = []
+        var pastes: [String] = []
+        var field: String? = "editor"
+        var secure = false
+        var result = TextInsertion.Write.unsupported
+
+        var insertion: TextInsertion {
+            TextInsertion(clipboard: .init(generation: { self.version }, copy: { text, version in
+                guard self.version == version else { return nil }
+                self.version += 1
+                self.copies.append(text)
+                return self.version
+            }), inspect: {
+                let editor = self.field.map { name in
+                    TextInsertion.Editor(pid: 22, identity: name, replaceSelection: { text in
+                        self.writes.append(text)
+                        return self.result
+                    }, paste: { version in
+                        #expect(self.version == version)
+                        self.pastes.append(self.copies.last ?? "")
+                        return .inserted
+                    })
+                }
+                return TextInsertion.Focus(editor: editor, secure: self.secure)
+            })
+        }
+    }
+
+    @Test func directWriteLeavesClipboardAlone() {
+        let f = Fixture()
+        f.result = .inserted
+        #expect(f.insertion.insert("hello", into: f.insertion.target()) == nil)
+        #expect(f.writes == ["hello"])
+        #expect(f.copies.isEmpty && f.pastes.isEmpty)
+    }
+
+    @Test func unsupportedDirectWriteUsesPasteOnce() {
+        let f = Fixture()
+        #expect(f.insertion.insert("hello", into: f.insertion.target()) == nil)
+        #expect(f.copies == ["hello"])
+        #expect(f.pastes == ["hello"])
+    }
+
+    @Test func copyOnlyAndLostFocusNeverPaste() {
+        let f = Fixture()
+        let original = f.insertion.target()
+        f.field = "other"
+        #expect(f.insertion.insert("moved", into: original) == "Copied to clipboard.")
+        _ = f.insertion.insert("manual", into: f.insertion.target(automatic: false))
+        f.field = nil
+        _ = f.insertion.insert("missing", into: f.insertion.target())
+        #expect(f.copies == ["moved", "manual", "missing"])
+        #expect(f.pastes.isEmpty && f.writes.isEmpty)
+    }
+
+    @Test func newerCopyAndSecureFieldsBlockFallback() {
+        let f = Fixture()
+        let original = f.insertion.target()
+        f.version += 1
+        _ = f.insertion.insert("stale", into: original)
+        let ordinary = f.insertion.target()
+        f.secure = true
+        _ = f.insertion.insert("secure", into: ordinary)
+        let secret = f.insertion.target()
+        f.secure = false
+        _ = f.insertion.insert("secret", into: secret)
+        #expect(f.copies.isEmpty && f.pastes.isEmpty)
+    }
+
+    @Test func rejectedFocusAndMultilineInputAreCopyOnly() {
+        let f = Fixture()
+        f.result = .rejected
+        _ = f.insertion.insert("first", into: f.insertion.target())
+        f.result = .inserted
+        _ = f.insertion.insert("second\nline", into: f.insertion.target())
+        #expect(f.writes == ["first"])
+        #expect(f.pastes.isEmpty)
+        #expect(f.copies == ["first", "second\nline"])
+    }
+
+    @Test func uncertainWriteCopiesWithoutSecondEdit() {
+        let f = Fixture()
+        f.result = .uncertain
+        #expect(f.insertion.insert("hello", into: f.insertion.target()) != nil)
+        #expect(f.copies == ["hello"] && f.writes == ["hello"])
+        #expect(f.pastes.isEmpty)
+    }
+
+    @Test func terminalFallbackIsNarrowAndNeverSubmits() {
+        #expect(TextInsertion.terminalSurface(bundle: "com.superlogical.rex", role: kAXGroupRole))
+        #expect(!TextInsertion.terminalSurface(bundle: "com.apple.finder", role: kAXGroupRole))
+        #expect(!TextInsertion.terminalSurface(bundle: "com.apple.Terminal", role: kAXButtonRole))
+        #expect(TextInsertion.safeForTerminal("please review this"))
+        for separator in ["\n", "\r", "\t", "\u{1b}", "\u{2028}"] {
+            #expect(!TextInsertion.safeForTerminal("first" + separator + "second"))
+        }
+    }
+
     @Test func secureAndNonEditorRolesAreExcluded() {
         #expect(TextInsertion.supports(role: kAXTextAreaRole, subrole: nil, secureInput: false))
         #expect(!TextInsertion.supports(role: kAXTextFieldRole, subrole: kAXSecureTextFieldSubrole, secureInput: false))
@@ -16,14 +118,14 @@ struct TextInsertionTests {
         func editor(_ pid: pid_t, _ name: String) -> TextInsertion.Editor {
             TextInsertion.Editor(pid: pid, identity: name) { _ in
                 Issue.record("Edited an unverified destination")
-                return true
+                return .inserted
             }
         }
-        let original = editor(1, "first")
+        let original = TextInsertion { editor(1, "first") }.target()
         for current in [nil, editor(2, "first"), editor(1, "second")] {
             let insertion = TextInsertion { current }
             #expect(insertion.insert("hello", into: original) != nil)
-            #expect(insertion.insert("hello", into: nil) != nil)
+            #expect(insertion.insert("hello", into: insertion.target(automatic: false)) != nil)
         }
     }
 
@@ -32,10 +134,10 @@ struct TextInsertionTests {
         let insertion = TextInsertion {
             TextInsertion.Editor(pid: 1, identity: "first") { text in
                 writes.append(text)
-                return false
+                return .uncertain
             }
         }
-        #expect(insertion.insert("hello", into: insertion.focused()) != nil)
+        #expect(insertion.insert("hello", into: insertion.target()) != nil)
         #expect(writes == ["hello"])
     }
 
@@ -47,7 +149,7 @@ struct TextInsertionTests {
             let name = focused.name
             return TextInsertion.Editor(pid: 1, identity: name) { text in
                 writes.append("\(name): \(text)")
-                return true
+                return .inserted
             }
         }
         let started = AsyncStream<Void>.makeStream()

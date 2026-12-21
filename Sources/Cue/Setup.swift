@@ -20,7 +20,7 @@ struct SetupStatus: Equatable {
 
 @MainActor
 final class Setup: NSObject, ObservableObject {
-    let dictation = LiveDictation(insertion: TextInsertion(focused: TextInsertion.systemFocus))
+    let dictation = LiveDictation(insertion: .system)
     private let panel = DictationPanel()
     private let feedback = RecordingFeedback()
     private let pressure = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
@@ -181,6 +181,8 @@ struct SetupSettings: View {
             if setup.status.accessibility {
                 Section("Dictation") {
                     Toggle("Insert text automatically", isOn: $automaticInsertion)
+                        .disabled(setup.dictation.session.phase != .idle)
+                        .help("If Cue can’t insert text, it copies it to the clipboard instead.")
                 }
             }
             if setup.status.microphone {
