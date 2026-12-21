@@ -12,16 +12,20 @@ struct CueAppIcon: View {
         let mark = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
             let path = NSBezierPath()
             NSColor.black.setStroke()
-            let center = NSPoint(x: 8.5, y: 9)
-            path.appendArc(withCenter: center, radius: 8, startAngle: 35, endAngle: 325)
-            path.appendArc(withCenter: center, radius: 3, startAngle: 312, endAngle: 48, clockwise: true)
+            let center = NSPoint(x: 8, y: 9)
+            path.appendArc(withCenter: center, radius: 7.6, startAngle: 45, endAngle: 315)
+            path.curve(to: NSPoint(x: 8, y: 5), controlPoint1: NSPoint(x: 11, y: 5),
+                       controlPoint2: NSPoint(x: 10, y: 5))
+            path.appendArc(withCenter: center, radius: 4, startAngle: 270, endAngle: 90, clockwise: true)
+            path.curve(to: NSPoint(x: 13.37, y: 14.37), controlPoint1: NSPoint(x: 10, y: 13),
+                       controlPoint2: NSPoint(x: 11, y: 13))
             path.close()
             NSColor.black.setFill()
             path.fill()
             path.removeAllPoints()
             path.lineWidth = 1.7
             path.lineCapStyle = .round
-            for (x, height): (CGFloat, CGFloat) in [(8.5, 1.2), (12.5, 2.5), (16, 1.2)] {
+            for (x, height): (CGFloat, CGFloat) in [(7.5, 1.2), (11.5, 2.8), (15.5, 0.6)] {
                 path.move(to: NSPoint(x: x, y: 9 - height / 2))
                 path.line(to: NSPoint(x: x, y: 9 + height / 2))
             }
