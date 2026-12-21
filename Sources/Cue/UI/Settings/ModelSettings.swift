@@ -71,7 +71,7 @@ struct ModelSettings: View {
                     Label(failure, systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.secondary, .orange)
                 } else {
-                    Text("Choose or drop any FluidAudio Core ML speech model folder.")
+                    Text("Choose or drop any FluidAudio Core ML model folder.")
                 }
             }
         }
@@ -152,7 +152,7 @@ struct ModelSettings: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .help(model.name)
-            Text(model.imported ? "\(model.size) · Imported" : model.size)
+            Text("\(model.role) · \(model.size)")
         }
     }
 

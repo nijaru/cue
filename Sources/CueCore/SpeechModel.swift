@@ -10,8 +10,19 @@ public struct SpeechModel: Hashable, Sendable {
     static let catalog = [nano, ultra]
     public static var available: [Self] { catalog + imports }
     public var imported: Bool { rawValue.hasPrefix("local-") }
+    public var role: String {
+        if imported { return "Imported" }
+        return self == .ultra ? "Fast" : "Balanced"
+    }
     public var downloadBytes: Int { files.reduce(0) { $0 + $1.bytes } }
-    public var size: String { "\(downloadBytes / 1_000_000) MB" }
+    public var size: String { Self.formatBytes(downloadBytes) }
+
+    static func formatBytes(_ bytes: Int) -> String {
+        if bytes >= 1_000_000_000 {
+            return String(format: "%.1f GB", Double(bytes) / 1_000_000_000)
+        }
+        return "\(max(1, (bytes + 500_000) / 1_000_000)) MB"
+    }
 
     @TaskLocal static var root = URL.applicationSupportDirectory.appending(path: "Cue/Models", directoryHint: .isDirectory)
     private static var preference: URL { root.appending(path: "selected") }

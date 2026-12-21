@@ -52,6 +52,14 @@ struct ModelLibraryTests {
         #expect(try Set(LocalModel.layout(in: folder)) == Set(components + ["Encoder_v2.mlmodelc"]))
     }
 
+    @Test func formatsModelSizesAndRoles() {
+        #expect(SpeechModel.nano.role == "Balanced")
+        #expect(SpeechModel.ultra.role == "Fast")
+        #expect(SpeechModel.formatBytes(512) == "1 MB")
+        #expect(SpeechModel.formatBytes(454_388_632) == "454 MB")
+        #expect(SpeechModel.formatBytes(4_260_000_000) == "4.3 GB")
+    }
+
     @Test func invalidGraphNeverPublishes() async throws {
         let folder = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
