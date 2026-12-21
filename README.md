@@ -13,7 +13,7 @@ sh Scripts/build-app.sh
 open .build/Cue.app
 ```
 
-On first launch, download [Nano](#models) and allow microphone access. Grant Accessibility access to let Cue insert text at the cursor and handle Return and Escape. If the global shortcut is unavailable, Cue may also ask for Input Monitoring.
+On first launch, download a [model](#models) and allow microphone access. Grant Accessibility access to let Cue insert text at the cursor and handle Return and Escape. If the global shortcut is unavailable, Cue may also ask for Input Monitoring.
 
 ## Dictation
 
@@ -31,7 +31,7 @@ In **Settings → Dictation**, you can change the shortcut, enable hold-to-talk,
 
 ## Models
 
-Nano is the default. Choose Ultra for speed or the full Cohere model for accuracy. The app and CLI share the models you download or import in **Settings → Models**.
+The app and CLI share the models you download or import in **Settings → Models**.
 
 | Model | CLI name | Download |
 | --- | --- | ---: |

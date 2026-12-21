@@ -50,6 +50,12 @@ done
 codesign --force --sign "$identity" "$app"
 codesign --verify --deep --strict "$app"
 
+# Release packaging must never replace the installed development build.
+if [ -n "${CUE_PACKAGE_DIR:-}" ]; then
+    mv "$app" "$CUE_PACKAGE_DIR/Cue.app"
+    exit 0
+fi
+
 # Replace individual files rather than moving an open app or rewriting mapped pages.
 for file in Frameworks Resources/Licenses Info.plist Resources/AppIcon.icns _CodeSignature/CodeResources MacOS/Cue; do
     target=".build/Cue.app/Contents/$file"

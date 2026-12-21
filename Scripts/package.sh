@@ -1,0 +1,35 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+[ "$(uname -m)" = arm64 ] || { echo 'Build on Apple Silicon.' >&2; exit 1; }
+mkdir -p .build
+stage=$(mktemp -d .build/distribution.XXXXXX)
+trap 'rm -rf "$stage"' EXIT
+CUE_PACKAGE_DIR="$stage" CUE_BUILD_CONFIG=release CUE_SIGN_IDENTITY=- sh Scripts/build-app.sh
+app="$stage/Cue.app"
+version=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")
+archive="Cue-$version-macos-arm64.zip"
+
+# Share the app's speech framework with the command-line executable.
+swift build -c release --product cue -Xlinker -rpath -Xlinker '@executable_path/../Frameworks'
+mkdir -p "$app/Contents/Helpers"
+cli="$app/Contents/Helpers/cue"
+cp "$(swift build -c release --show-bin-path)/cue" "$cli"
+otool -l "$cli" | awk '/cmd LC_RPATH/ { getline; getline; sub(/^ *path /, ""); sub(/ \(offset .*/, ""); print }' | while read -r path; do
+    case "$path" in
+        /*/PackageFrameworks) install_name_tool -delete_rpath "$path" "$cli" ;;
+    esac
+done
+# Strip SwiftPM's local debug paths before signing the final executables.
+strip -S "$app/Contents/MacOS/Cue" "$cli"
+codesign --force --sign - "$cli"
+codesign --force --sign - "$app"
+ditto -c -k --keepParent --norsrc "$app" "$stage/$archive"
+ditto -x -k "$stage/$archive" "$stage/check"
+check="$stage/check/Cue.app"
+codesign --verify --deep --strict "$check"
+ln -s "$PWD/$check/Contents/Helpers/cue" "$stage/check/cue"
+"$stage/check/cue" --help
+mkdir -p .build/dist
+mv "$stage/$archive" .build/dist/
+(cd .build/dist && shasum -a 256 "$archive" > "$archive.sha256" && shasum -a 256 -c "$archive.sha256")

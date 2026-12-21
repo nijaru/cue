@@ -10,6 +10,12 @@ open .build/Cue.app
 
 `Scripts/build-app.sh` signs with `CUE_SIGN_IDENTITY` if set, otherwise a local `Cue Local Development` certificate if available, falling back to ad hoc signing (which can reset macOS permissions between builds). Set `CUE_BUILD_CONFIG=release` for a release bundle.
 
+## Release builds
+
+Run `sh Scripts/package.sh` on Apple Silicon to build the app and bundled CLI in `.build/dist/`. The script verifies the extracted app and runs the CLI through a symlink. It uses ad hoc signing, not Developer ID signing or notarization. It leaves `.build/Cue.app` untouched.
+
+The **Build macOS release** workflow runs tests and uploads the ZIP and SHA-256 checksum as workflow artifacts. It does not publish a GitHub release. To run the trusted workflow locally with [Arbitre](https://github.com/jdx/arbitre), use `arbitre run release -e workflow_dispatch --in-place --sandbox=off`. SwiftPM needs to create its own sandbox.
+
 ## Tests
 
 Optional offline integration tests use installed models and synthetic speech. Enable only the models you've installed:
