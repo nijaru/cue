@@ -34,6 +34,7 @@ struct ModelSettings: View {
     private var operation: ModelOperation { setup.modelOperation }
     @State private var removing: SpeechModel?
     @State private var dropTargeted = false
+    @State private var removingCleanup: CleanupModel?
     private var busy: Bool { operation.task != nil || setup.dictation.session.phase != .idle }
 
     var body: some View {
@@ -51,7 +52,7 @@ struct ModelSettings: View {
                                 .controlSize(.small)
                         }
                     } else {
-                        Button("Import…", action: chooseFile)
+                        Button("Import…") { chooseFile() }
                             .disabled(busy)
                     }
                 }
@@ -76,19 +77,7 @@ struct ModelSettings: View {
                 }
             }
 
-            if setup.cleanup.installed {
-                Section("Cleanup") {
-                    LabeledContent("Emberon-2") {
-                        Text("200 MB").foregroundStyle(.secondary)
-                        Button("Remove Emberon-2", systemImage: "trash", role: .destructive) {
-                            setup.cleanup.remove()
-                        }
-                        .labelStyle(.iconOnly)
-                        .buttonStyle(.borderless)
-                        .disabled(busy || setup.cleanup.task != nil)
-                    }
-                }
-            }
+            cleanupSection
         }
         .formStyle(.grouped)
         .dropDestination(for: URL.self) { urls, _ in
@@ -113,6 +102,48 @@ struct ModelSettings: View {
                  ? "Only Cue’s copy will be deleted. Your original file won’t change."
                  : "You can download this model again.")
         }
+    }
+
+    private var cleanupSection: some View {
+        let settings = setup.cleanup
+        return Section {
+            ForEach(settings.models) { model in
+                LabeledContent {
+                    if settings.selected.id == model.id {
+                        StatusBadge(title: "Selected", tint: .accentColor)
+                    } else {
+                        Button("Use") { settings.select(model) }
+                    }
+                    if model.asset.installed {
+                        Button("Remove \(model.name)", systemImage: "trash", role: .destructive) {
+                            removingCleanup = model
+                        }.labelStyle(.iconOnly).buttonStyle(.borderless)
+                    }
+                } label: {
+                    Text(model.name).lineLimit(1).truncationMode(.middle).help(model.name)
+                    if !model.imported { Text("English · 200 MB") }
+                }
+                .disabled(settings.task != nil)
+            }
+            LabeledContent("Local cleanup model") {
+                if let task = settings.task {
+                    ProgressView().controlSize(.small)
+                    Button("Cancel") { task.cancel() }
+                } else {
+                    Button("Import…") { chooseFile(cleanup: true) }
+                }
+            }
+        } header: {
+            Text("Cleanup")
+        } footer: {
+            Text(settings.error ?? "Import a ChatML GGUF model for punctuation in other languages. Enable Cleanup in Dictation.")
+        }
+        .disabled(busy)
+        .confirmationDialog("Remove cleanup model?", isPresented: Binding(
+            get: { removingCleanup != nil }, set: { if !$0 { removingCleanup = nil } }
+        ), presenting: removingCleanup) { model in
+            Button("Remove \(model.name)", role: .destructive) { settings.remove(model) }
+        } message: { _ in Text("Only Cue’s copy will be deleted.") }
     }
 
     @ViewBuilder
@@ -171,15 +202,16 @@ struct ModelSettings: View {
         }
     }
 
-    private func chooseFile() {
+    private func chooseFile(cleanup: Bool = false) {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [UTType(filenameExtension: "gguf") ?? .data]
-        panel.title = "Import Model"
+        panel.title = cleanup ? "Import Cleanup Model" : "Import Speech Model"
         panel.message = "Cue verifies the GGUF file and keeps its own copy."
         panel.prompt = "Import"
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
-            importFile(url)
+            guard !busy else { return }
+            if cleanup { setup.cleanup.importModel(url) } else { importFile(url) }
         }
     }
 

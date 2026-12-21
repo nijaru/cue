@@ -2,8 +2,39 @@ import SwiftUI
 
 @MainActor @Observable
 final class CleanupSettings {
-    private(set) var enabled = UserDefaults.standard.bool(forKey: "cleanupEnabled") && Cleanup.asset.installed
-    private(set) var installed = Cleanup.asset.installed
+    private(set) var enabled: Bool
+    private(set) var models: [CleanupModel]
+    private(set) var selected: CleanupModel
+    var installed: Bool { selected.asset.installed }
+
+    init() {
+        let models = [CleanupModel.emberon] + CleanupModel.imports()
+        let id = UserDefaults.standard.string(forKey: "cleanupModel")
+        let selected = models.first { $0.id == id } ?? .emberon
+        self.models = models
+        self.selected = selected
+        enabled = UserDefaults.standard.bool(forKey: "cleanupEnabled") && selected.asset.installed
+            && (id == nil || selected.id == id)
+    }
+
+    func importModel(_ url: URL) {
+        guard task == nil else { return }
+        error = nil
+        task = Task {
+            defer { finish() }
+            do { _ = try await Cleanup.shared.importModel(from: url) }
+            catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+        }
+    }
+
+    func select(_ model: CleanupModel) {
+        guard task == nil else { return }
+        error = nil
+        selected = model
+        UserDefaults.standard.set(model.id, forKey: "cleanupModel")
+        if !installed { save(false) }
+        Task { await Cleanup.shared.release() }
+    }
     private(set) var task: Task<Void, Never>?
     private(set) var progress: Double?
     private(set) var error: String?
@@ -20,6 +51,7 @@ final class CleanupSettings {
             defer { finish() }
             do {
                 if !installed {
+                    guard !selected.imported else { throw CocoaError(.fileNoSuchFile) }
                     progress = 0
                     try await Cleanup.asset.install(from: Cleanup.download) { fraction in
                         Task { @MainActor in
@@ -28,7 +60,7 @@ final class CleanupSettings {
                     } commit: { try Cleanup.asset.publish($0) }
                     progress = nil
                 }
-                try await Cleanup.shared.prepare()
+                try await Cleanup.shared.prepare(selected)
                 try Task.checkCancellation()
                 save(true)
             } catch {
@@ -38,13 +70,13 @@ final class CleanupSettings {
         }
     }
 
-    func remove() {
+    func remove(_ model: CleanupModel) {
         guard task == nil else { return }
-        save(false)
+        if selected.id == model.id { save(false); select(.emberon) }
         error = nil
         task = Task {
             defer { finish() }
-            do { try await Cleanup.shared.remove() }
+            do { try await Cleanup.shared.remove(model) }
             catch { self.error = error.localizedDescription }
         }
     }
@@ -55,7 +87,7 @@ final class CleanupSettings {
     }
 
     private func finish() {
-        installed = Cleanup.asset.installed
+        models = [CleanupModel.emberon] + CleanupModel.imports()
         progress = nil
         task = nil
     }
@@ -74,7 +106,7 @@ struct CleanupToggle: View {
                 }
             } else {
                 Toggle("Cleanup", isOn: Binding(get: { settings.enabled }, set: { value in
-                    if value && !settings.installed { confirm = true }
+                    if value && !settings.selected.imported && !settings.installed { confirm = true }
                     else { settings.setEnabled(value) }
                 }))
             }
@@ -82,7 +114,11 @@ struct CleanupToggle: View {
             if let error = settings.error {
                 Text(error).foregroundStyle(.red)
             } else {
-                Text("Removes filler words and fixes punctuation in English dictation.")
+                if settings.selected.imported {
+                    Text("Corrects punctuation with \(settings.selected.name).")
+                } else {
+                    Text("Removes filler words and fixes punctuation in English dictation.")
+                }
             }
         }
         .confirmationDialog("Enable Cleanup?", isPresented: $confirm, titleVisibility: .visible) {

@@ -41,7 +41,9 @@ The app and CLI share the models you download or import in **Settings → Models
 
 All three detect the spoken language automatically. With either Cohere model, you can also select a language in **Settings → Dictation**.
 
-**Cleanup** uses [Emberon-2](https://huggingface.co/PromethicLabs/Emberon-2) (200 MB) to remove fillers and adjust punctuation in English dictation. It’s off by default and doesn’t apply to audio files.
+**Cleanup** is off by default and applies only to live dictation. [Emberon-2](https://huggingface.co/PromethicLabs/Emberon-2) (200 MB) removes fillers and adjusts punctuation in English.
+
+For other languages, import a compatible ChatML GGUF model under **Settings → Models → Cleanup**, click **Use**, then enable **Cleanup** in Dictation. Cue asks imported models to correct punctuation without removing words. If the result changes the wording or takes too long, Cue keeps the original transcript.
 
 ## CLI
 

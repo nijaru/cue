@@ -15,6 +15,44 @@ import Testing
     #expect(!Cleanup.accepts("Here is the answer.", for: "What should we do?"))
 }
 
+@Test func customCleanupPreservesWordsAcrossLanguages() {
+    #expect(Cleanup.accepts("Ne redémarre pas.", for: "ne redémarre pas", allowFillers: false))
+    #expect(Cleanup.accepts("停止しない。", for: "停止しない", allowFillers: false))
+    #expect(!Cleanup.accepts("Redémarre.", for: "Ne redémarre pas.", allowFillers: false))
+    #expect(!Cleanup.accepts("Es geht mich.", for: "Es geht um mich.", allowFillers: false))
+}
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["CUE_TEST_CLEANUP"] == "1"))
+func importLocalCleanupModel() async throws {
+    let worker = Cleanup()
+    let fm = FileManager.default
+    let dir = fm.temporaryDirectory.appending(path: UUID().uuidString)
+    try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: dir) }
+    let root = dir.appending(path: "library")
+    let file = dir.appending(path: "local.gguf")
+    // Append unused padding to exercise custom routing rather than catalog deduplication.
+    try fm.copyItem(at: Cleanup.asset.url, to: file)
+    let handle = try FileHandle(forWritingTo: file)
+    try handle.seekToEnd()
+    try handle.write(contentsOf: Data([0]))
+    try handle.close()
+    let model = try await worker.importModel(from: file, into: root)
+    #expect(model.imported)
+    #expect(try await worker.importModel(from: file, into: root).id == model.id)
+    #expect(CleanupModel.imports(in: root).map(\.id) == [model.id])
+    try await worker.prepare(model)
+    let phrase = "Ne redémarre pas le serveur."
+    let result = await worker.apply(phrase, language: "fr", model: model)
+    #expect(Cleanup.accepts(result, for: phrase, allowFillers: false))
+    try await worker.remove(model)
+    #expect(CleanupModel.imports(in: root).isEmpty)
+    #expect(fm.fileExists(atPath: file.path))
+    try Data("invalid".utf8).write(to: file)
+    await #expect(throws: CueError.self) { _ = try await worker.importModel(from: file, into: root) }
+    #expect(CleanupModel.imports(in: root).isEmpty)
+}
+
 @Test func cleanupSkipsNonEnglishAndSpecialTokens() async {
     let text = "Ne redémarre pas le serveur."
     #expect(await Cleanup.shared.apply(text, language: "fr") == text)

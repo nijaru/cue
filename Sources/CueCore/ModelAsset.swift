@@ -4,7 +4,7 @@ import Foundation
 package struct ModelAsset: Sendable {
     package let url: URL
     let downloadBytes: Int
-    let sha256: String
+    package let sha256: String
     private var filename: String { url.lastPathComponent }
     package var installed: Bool { matches(url) }
     private var stored: Bool { FileManager.default.fileExists(atPath: url.path) }
@@ -20,7 +20,7 @@ package struct ModelAsset: Sendable {
         return info.isRegularFile == true && info.fileSize == downloadBytes
     }
 
-    static func digest(_ url: URL) throws -> String {
+    package static func digest(_ url: URL) throws -> String {
         let data = try Data(contentsOf: url, options: .mappedIfSafe)
         return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }

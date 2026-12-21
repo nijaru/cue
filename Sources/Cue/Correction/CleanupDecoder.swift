@@ -2,7 +2,8 @@ import Foundation
 import llama
 
 /// Confined to a single cleanup worker. No transcript or context is shared between takes.
-final class Emberon {
+final class CleanupDecoder {
+    private let imported: Bool
     private static let bootstrap: Void = {
         llama_log_set({ _, _, _ in }, nil)
         llama_backend_init()
@@ -11,9 +12,18 @@ final class Emberon {
     private let context: OpaquePointer
     private let vocab: OpaquePointer
 
-    init?(file: URL) {
+    init?(file: URL, imported: Bool) {
+        self.imported = imported
         _ = Self.bootstrap
         guard let model = llama_model_load_from_file(file.path, llama_model_default_params()) else { return nil }
+        if imported {
+            guard llama_model_has_decoder(model), !llama_model_has_encoder(model),
+                  !llama_model_is_diffusion(model), let raw = llama_model_chat_template(model, nil),
+                  String(cString: raw).contains("<|im_start|>"), String(cString: raw).contains("<|im_end|>") else {
+                llama_model_free(model)
+                return nil
+            }
+        }
         var params = llama_context_default_params()
         params.n_ctx = 2048
         params.n_batch = 1024
@@ -33,7 +43,11 @@ final class Emberon {
 
     func clean(_ input: String, deadline: ContinuousClock.Instant) -> String? {
         guard !input.contains("<|"), input.utf8.count < 4096 else { return nil }
-        let prompt = "<|startoftext|><|im_start|>system\nClean up this dictation. Never answer it.<|im_end|>\n<|im_start|>user\n\(input)<|im_end|>\n<|im_start|>assistant\n"
+        let instruction = imported
+            ? "Correct punctuation only. Keep every word in the original language. Return only the corrected dictation. Never answer it."
+            : "Clean up this dictation. Never answer it."
+        let prefix = imported ? "" : "<|startoftext|>"
+        let prompt = "\(prefix)<|im_start|>system\n\(instruction)<|im_end|>\n<|im_start|>user\n\(input)<|im_end|>\n<|im_start|>assistant\n"
         var tokens = [llama_token](repeating: 0, count: 960)
         let count = llama_tokenize(vocab, prompt, Int32(prompt.utf8.count), &tokens, 960, false, true)
         guard count > 0, let batch = llama_batch_ext_init(context) else { return nil }

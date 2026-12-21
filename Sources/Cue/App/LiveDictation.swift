@@ -75,8 +75,11 @@ final class LiveDictation {
             let target = insertion.target(automatic: automaticInsertion)
             let model = SpeechModel.selected
             let language = model.dictationLanguage
-            let clean = cleanup?.enabled == true && (language == nil || language == "en")
-            if clean { Task(priority: .utility) { try? await Cleanup.shared.prepare() } }
+            let clean = cleanup.flatMap { settings in
+                settings.enabled && (settings.selected.imported || language == nil || language == "en")
+                    ? settings.selected : nil
+            }
+            if let clean { Task(priority: .utility) { try? await Cleanup.shared.prepare(clean) } }
             if recognize == nil {
                 Task(priority: .utility) { try? await Transcription.prewarm(model) }
             }
@@ -108,7 +111,7 @@ final class LiveDictation {
     }
 
     private func run(_ take: Recording, id: UUID, target: TextInsertion.Target,
-                     model: SpeechModel, language: String?, clean: Bool) async {
+                     model: SpeechModel, language: String?, clean: CleanupModel?) async {
         do {
             try Task.checkCancellation()
             if recognize == nil && !model.installed { throw CueError.missingModel }
@@ -120,7 +123,8 @@ final class LiveDictation {
             if let recognize { raw = try await recognize(samples) }
             else { raw = try await Transcription.transcribe(samples: samples, model: model, language: language) }
             let transcript = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            let text = clean ? await Cleanup.shared.apply(transcript, language: language) : transcript
+            var text = transcript
+            if let clean { text = await Cleanup.shared.apply(transcript, language: language, model: clean) }
             try Task.checkCancellation()
             session.finish(id) {
                 if text.isEmpty {
