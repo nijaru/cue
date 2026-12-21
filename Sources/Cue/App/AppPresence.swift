@@ -1,4 +1,5 @@
 import AppKit
+import CueCore
 import Observation
 
 enum Placement: String {
@@ -24,6 +25,7 @@ final class AppPresence: NSObject, NSApplicationDelegate {
 
     @ObservationIgnored private var windows: Set<Window> = []
     @ObservationIgnored var reopen: (() -> Void)?
+    @ObservationIgnored var prepareToQuit: (() -> Void)?
 
     var placement = Placement(rawValue: UserDefaults.standard.string(forKey: "placement") ?? "") ?? .menuBar {
         didSet {
@@ -31,6 +33,15 @@ final class AppPresence: NSObject, NSApplicationDelegate {
             UserDefaults.standard.set(placement.rawValue, forKey: "placement")
             updateDock()
         }
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        prepareToQuit?()
+        Task { @MainActor in
+            await Transcription.shutdown()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) { updateDock() }

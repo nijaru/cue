@@ -7,11 +7,13 @@ public struct SpeechModel: Hashable, Sendable {
 
     public static let nano = Self(rawValue: "nano", name: "Cohere Transcribe 2 Nano", files: Nano.files)
     public static let ultra = Self(rawValue: "ultra", name: "Parakeet Ultra", files: Ultra.files)
-    static let catalog = [nano, ultra]
+    public static let full = Self(rawValue: "full", name: "Cohere Transcribe 2", files: [CohereFull.file])
+    static let catalog = [nano, ultra, full]
     public static var available: [Self] { catalog + imports }
     public var imported: Bool { rawValue.hasPrefix("local-") }
     public var role: String {
         if imported { return "Imported" }
+        if self == .full { return "Quality" }
         return self == .ultra ? "Fast" : "Balanced"
     }
     public var downloadBytes: Int { files.reduce(0) { $0 + $1.bytes } }
@@ -28,7 +30,12 @@ public struct SpeechModel: Hashable, Sendable {
     private static var preference: URL { root.appending(path: "selected") }
     var directory: URL {
         if imported { return Self.root.appending(path: rawValue, directoryHint: .isDirectory) }
-        let path = self == .nano ? "nano-q8/\(Nano.revision)" : "parakeet-ultra/\(Ultra.revision)"
+        let path: String
+        switch self {
+        case .full: path = "cohere-full/\(CohereFull.revision)"
+        case .ultra: path = "parakeet-ultra/\(Ultra.revision)"
+        default: path = "nano-q8/\(Nano.revision)"
+        }
         return Self.root.appending(path: path, directoryHint: .isDirectory)
     }
 
@@ -76,7 +83,11 @@ public struct SpeechModel: Hashable, Sendable {
         defer { try? fm.removeItem(at: stage) }
         let session = URLSession(configuration: .ephemeral)
         defer { session.invalidateAndCancel() }
-        let base = self == .nano ? Nano.base : Ultra.base
+        let base = switch self {
+        case .full: CohereFull.base
+        case .ultra: Ultra.base
+        default: Nano.base
+        }
         var completed = 0
         for file in files {
             try Task.checkCancellation()

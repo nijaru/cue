@@ -6,7 +6,8 @@ configuration=${CUE_BUILD_CONFIG:-debug}
 # SwiftPM can stamp the deployment target as the SDK, enabling legacy UI.
 swift build -c "$configuration" --product CueApp \
     -Xlinker -platform_version -Xlinker macos \
-    -Xlinker 15.0 -Xlinker "$(xcrun --show-sdk-version)"
+    -Xlinker 15.0 -Xlinker "$(xcrun --show-sdk-version)" \
+    -Xlinker -rpath -Xlinker '@executable_path/../Frameworks'
 
 if [ ! -f Resources/AppIcon.icns ]; then
     swift Scripts/generate-icon.swift
@@ -16,10 +17,23 @@ fi
 stage=$(mktemp -d .build/packaging.XXXXXX)
 trap 'rm -rf "$stage"' EXIT
 app="$stage/Cue.app"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp "$(swift build -c "$configuration" --show-bin-path)/CueApp" "$app/Contents/MacOS/Cue"
+bin=$(swift build -c "$configuration" --show-bin-path)
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Frameworks"
+cp "$bin/CueApp" "$app/Contents/MacOS/Cue"
+# A packaged app must resolve its engine from the bundle, not SwiftPM's build tree.
+otool -l "$bin/CueApp" | awk '/cmd LC_RPATH/ { getline; getline; sub(/^ *path /, ""); sub(/ \(offset .*/, ""); print }' | while read -r path; do
+    case "$path" in
+        /*/PackageFrameworks) install_name_tool -delete_rpath "$path" "$app/Contents/MacOS/Cue" ;;
+    esac
+done
+ditto "$bin/CTranscribe.framework" "$app/Contents/Frameworks/CTranscribe.framework"
 cp Resources/Info.plist "$app/Contents/Info.plist"
 cp Resources/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
+licenses="$app/Contents/Resources/Licenses"
+mkdir -p "$licenses/FluidAudio" "$licenses/transcribe.cpp"
+cp LICENSE "$licenses/"
+cp -R .build/checkouts/FluidAudio/LICENSE .build/checkouts/FluidAudio/ThirdPartyLicenses "$licenses/FluidAudio/"
+cp .build/artifacts/*/CTranscribe/TranscribeCpp.xcframework/LICENSE* "$licenses/transcribe.cpp/"
 
 identity=${CUE_SIGN_IDENTITY:-}
 if [ -z "$identity" ]; then
@@ -29,13 +43,15 @@ if [ -z "$identity" ]; then
         identity=-
     fi
 fi
+codesign --force --sign "$identity" "$app/Contents/Frameworks/CTranscribe.framework"
 codesign --force --sign "$identity" "$app"
-codesign --verify --strict "$app"
+codesign --verify --deep --strict "$app"
 
 # Replace individual files rather than moving an open app or rewriting mapped pages.
-for file in Info.plist Resources/AppIcon.icns _CodeSignature/CodeResources MacOS/Cue; do
+for file in Frameworks Resources/Licenses Info.plist Resources/AppIcon.icns _CodeSignature/CodeResources MacOS/Cue; do
     target=".build/Cue.app/Contents/$file"
     mkdir -p "$(dirname "$target")"
+    if [ -d "$target" ]; then mv "$target" "$stage/previous-${file##*/}"; fi
     mv -f "$app/Contents/$file" "$target"
 done
-codesign --verify --strict .build/Cue.app
+codesign --verify --deep --strict .build/Cue.app

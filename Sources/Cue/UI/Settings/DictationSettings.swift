@@ -20,6 +20,9 @@ struct DictationSettings: View {
 
     var body: some View {
         Form {
+            if !setup.status.modelInstalled {
+                modelSetup
+            }
             if setup.status.needsPermissions {
                 Section {
                     if !setup.status.microphone {
@@ -105,6 +108,39 @@ struct DictationSettings: View {
         .onChange(of: activation) { setup.monitor.reset() }
         .onChange(of: doubleTap) { setup.monitor.reset() }
         .onDisappear { guide.dismiss() }
+    }
+
+    private var modelSetup: some View {
+        let model = setup.status.model
+        let operation = setup.modelOperation
+        return Section {
+            LabeledContent {
+                if operation.pending == model {
+                    ProgressView(value: operation.progress)
+                        .frame(width: 70)
+                    Button("Cancel") { operation.task?.cancel() }
+                } else {
+                    if !model.imported {
+                        Button("Download") { setup.download(model) }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(operation.task != nil)
+                    }
+                    Button("Choose Model…") { setup.page = .models }
+                }
+            } label: {
+                Text(model.name)
+                Text("\(model.role) · \(model.size)")
+            }
+            .controlSize(.small)
+        } header: {
+            Text("Speech Model")
+        } footer: {
+            if let failure = operation.failure {
+                Text(failure).foregroundStyle(.secondary)
+            } else {
+                Text("Download once to transcribe on this Mac.")
+            }
+        }
     }
 
     private func requestMicrophone() {

@@ -53,6 +53,9 @@ struct ModelLibraryTests {
     }
 
     @Test func formatsModelSizesAndRoles() {
+        #expect(SpeechModel.full.role == "Quality")
+        #expect(SpeechModel.full.size == "1.4 GB")
+        #expect(SpeechModel.full.languageCodes == SpeechModel.nano.languageCodes)
         #expect(SpeechModel.nano.role == "Balanced")
         #expect(SpeechModel.ultra.role == "Fast")
         #expect(SpeechModel.formatBytes(512) == "1 MB")
@@ -149,7 +152,7 @@ struct ModelLibraryTests {
             #expect(SpeechModel.imports.isEmpty)
             try await builtin.remove()
             #expect(!SpeechModel.nano.stored)
-            #expect(SpeechModel.available == [.nano, .ultra])
+            #expect(SpeechModel.available == [.nano, .ultra, .full])
             #expect(fm.fileExists(atPath: vocab.path))
         }
     }

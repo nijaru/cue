@@ -1,6 +1,18 @@
 import Testing
 @testable import Cue
 
+@Test func firstLaunchOffersSetupOnlyForMissingRequirements() {
+    var status = SetupStatus()
+    #expect(status.shouldOfferSetup(hasLaunched: false))
+    #expect(!status.shouldOfferSetup(hasLaunched: true))
+    status.modelInstalled = true
+    #expect(status.shouldOfferSetup(hasLaunched: false))
+    status.microphone = true
+    #expect(!status.shouldOfferSetup(hasLaunched: false))
+    status.modelInstalled = false
+    #expect(status.shouldOfferSetup(hasLaunched: false))
+}
+
 @Test func permissionGuideFollowsMissingAccessOnly() {
     var status = SetupStatus(microphone: true, modelInstalled: true)
     #expect(status.needsPermissions)

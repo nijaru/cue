@@ -4,16 +4,17 @@ import Foundation
 
 public enum CueError: LocalizedError, Equatable {
     case missingModel, unsupportedModel, invalidAudio, tooLong, truncated
-    case invalidDownload(String), unsupportedLanguage
+    case invalidDownload(String), unsupportedLanguage, engine(String)
 
     public var errorDescription: String? {
         switch self {
+        case .engine(let reason): "Recognition failed: \(reason)"
         case .unsupportedLanguage: "The selected model doesn’t support that language setting."
         case .missingModel: "The selected speech model is missing or incomplete."
         case .unsupportedModel: "Folder doesn’t contain a supported FluidAudio Core ML speech model."
         case .invalidAudio: "Expected a readable, nonempty audio file."
         case .tooLong: "Audio exceeds the current limit of one hour."
-        case .truncated: "Recognition reached its token limit. Try a shorter clip."
+        case .truncated: "Recognition stopped before the end. Try a shorter clip."
         case .invalidDownload(let path): "Failed to download or verify \(path)."
         }
     }
@@ -22,7 +23,7 @@ public enum CueError: LocalizedError, Equatable {
 extension SpeechModel {
     /// Ultra detects speech automatically; its script filter isn't a language selector.
     public var languageCodes: [String] {
-        self == .nano ? CohereAsrConfig.Language.allCases.map(\.rawValue) : []
+        self == .nano || self == .full ? CohereAsrConfig.Language.allCases.map(\.rawValue) : []
     }
 }
 
@@ -44,6 +45,8 @@ public enum Transcription {
     public static func prewarm(_ model: SpeechModel = .selected) async throws {
         try await RecognizerPool.shared.withRecognizer(model) { _ in }
     }
+
+    public static func shutdown() async { await RecognizerPool.shared.shutdown() }
 
     public static func releaseModels() async { await RecognizerPool.shared.release() }
 

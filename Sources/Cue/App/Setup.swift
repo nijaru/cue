@@ -15,6 +15,11 @@ struct SetupStatus: Equatable {
 
     var needsPermissions: Bool { !microphone || !accessibility || needsInputMonitoring }
     var canRecord: Bool { microphone && modelInstalled }
+
+    func shouldOfferSetup(hasLaunched: Bool) -> Bool {
+        !hasLaunched && !canRecord
+    }
+
     var shouldTryShortcut: Bool { shortcutEnabled && canRecord && (accessibility || inputMonitoring) }
     var needsInputMonitoring: Bool { shortcutEnabled && canRecord && !shortcutActive && !inputMonitoring }
 }
@@ -70,8 +75,6 @@ final class Setup: NSObject {
         super.init()
         pressure.setEventHandler { Task { await Transcription.releaseModels() } }
         pressure.resume()
-        NotificationCenter.default.addObserver(self, selector: #selector(terminate),
-            name: NSApplication.willTerminateNotification, object: nil)
         observeDictation()
         refreshMicrophones()
         refresh()
@@ -94,7 +97,9 @@ final class Setup: NSObject {
         }
     }
 
-    @objc private func terminate() {
+    func terminate() {
+        monitor.setEnabled(false)
+        modelOperation.task?.cancel()
         dictation.send(.cancel)
         feedback.stop()
     }
@@ -125,6 +130,19 @@ final class Setup: NSObject {
             } catch {
                 // A transient runtime failure can be retried on the next take.
             }
+        }
+    }
+
+    func download(_ model: SpeechModel) {
+        let operation = modelOperation
+        operation.run(model, setup: self) {
+            try await model.install { fraction in
+                Task { @MainActor in
+                    if operation.pending == model { operation.progress = fraction }
+                }
+            }
+            self.needsRepair.remove(model)
+            if model == self.status.model && self.status.modelInstalled { self.warm(model) }
         }
     }
 
@@ -161,7 +179,7 @@ final class Setup: NSObject {
             microphone: AVCaptureDevice.authorizationStatus(for: .audio) == .authorized,
             accessibility: AXIsProcessTrusted(),
             inputMonitoring: CGPreflightListenEventAccess(),
-            modelInstalled: model.installed, model: model,
+            modelInstalled: installed.contains(model), model: model,
             shortcutEnabled: binding != nil && !editingShortcut
         )
         // Accessibility can authorize the listen-only tap without a separate grant.

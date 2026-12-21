@@ -53,7 +53,18 @@ struct Cue: App {
         }
         .windowResizability(.contentSize)
         .onChange(of: presence.placement, initial: true) {
+            guard presence.reopen == nil else { return }
             presence.reopen = { [openSettings] in openSettings() }
+            presence.prepareToQuit = setup.terminate
+            let defaults = UserDefaults.standard
+            let offerSetup = setup.status.shouldOfferSetup(hasLaunched: defaults.bool(forKey: "hasLaunched"))
+            defaults.set(true, forKey: "hasLaunched")
+            if offerSetup {
+                Task { @MainActor in
+                    setup.page = .dictation
+                    openSettings()
+                }
+            }
         }
         .commands {
             CommandMenu("Dictation") {
@@ -98,7 +109,7 @@ private struct CueMenu: View {
                 Button(startLabel) { dictation.send(.toggle) }
             } else {
                 Button("Set Up Dictation…") {
-                    setup.page = setup.status.microphone ? .models : .dictation
+                    setup.page = .dictation
                     openSettings()
                     NSApp.activate()
                 }

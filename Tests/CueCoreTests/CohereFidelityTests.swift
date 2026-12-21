@@ -2,9 +2,24 @@ import Foundation
 import Testing
 @testable import CueCore
 
-/// Exercises the live PCM path with installed Nano, without opening an audio device.
+/// Exercises the live PCM path with installed models, without opening an audio device.
 @Test(.timeLimit(.minutes(2)), .enabled(if: ProcessInfo.processInfo.environment["CUE_TEST_NANO"] == "1"))
 func nanoPreservesInstructionsAcrossPauses() async throws {
+    try await checkFidelity(.nano)
+}
+
+@Test(.timeLimit(.minutes(4)), .enabled(if: ProcessInfo.processInfo.environment["CUE_TEST_FULL"] == "1"))
+func fullPreservesInstructionsAcrossPauses() async throws {
+    do {
+        try await checkFidelity(.full)
+    } catch {
+        await Transcription.releaseModels()
+        throw error
+    }
+    await Transcription.releaseModels()
+}
+
+private func checkFidelity(_ model: SpeechModel) async throws {
     func speak(_ phrase: String, voice: String = "Samantha") throws -> [Float] {
         let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID()).aiff")
         defer { try? FileManager.default.removeItem(at: url) }
@@ -18,7 +33,7 @@ func nanoPreservesInstructionsAcrossPauses() async throws {
     }
 
     func words(_ samples: [Float]) async throws -> [Substring] {
-        let text = try await Transcription.transcribe(samples: samples, model: .nano)
+        let text = try await Transcription.transcribe(samples: samples, model: model)
         return text.lowercased().split { !$0.isLetter && !$0.isNumber }
     }
 
@@ -41,7 +56,7 @@ func nanoPreservesInstructionsAcrossPauses() async throws {
     if ProcessInfo.processInfo.environment["CUE_TEST_FRENCH"] == "1" {
         let french = try speak("Ne redémarre pas le serveur. Vérifie les journaux avant de continuer.", voice: "Thomas")
         for code: String? in ["fr", nil] {
-            let text = try await Transcription.transcribe(samples: french, model: .nano, language: code)
+            let text = try await Transcription.transcribe(samples: french, model: model, language: code)
             #expect(text.lowercased().contains("ne redémarre pas le serveur"))
         }
     }

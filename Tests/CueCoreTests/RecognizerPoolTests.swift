@@ -61,6 +61,30 @@ struct RecognizerPoolTests {
         #expect(loader.loads == [.nano])
     }
 
+    @Test func shutdownRejectsNewWorkAfterFinishingActiveInference() async throws {
+        let loader = Loader()
+        let pool = RecognizerPool(load: loader.load)
+        let started = AsyncStream<Void>.makeStream()
+        let unblock = AsyncStream<Void>.makeStream()
+        let running = Task {
+            try await pool.withRecognizer(.nano) { recognize in
+                started.continuation.yield()
+                for await _ in unblock.stream {}
+                return try await recognize([], nil)
+            }
+        }
+        var events = started.stream.makeAsyncIterator()
+        _ = await events.next()
+        let shutdown = Task { await pool.shutdown() }
+        let pending = Task { try await pool.withRecognizer(.full) { _ in } }
+        await #expect(throws: CancellationError.self) { try await pending.value }
+        unblock.continuation.finish()
+        #expect(try await running.value == "nano")
+        await shutdown.value
+        await #expect(throws: CancellationError.self) { try await pool.withRecognizer(.nano) { _ in } }
+        #expect(loader.loads == [.nano])
+    }
+
     @Test func pressureDuringInferenceWaitsForRelease() async throws {
         let loader = Loader()
         let pool = RecognizerPool(load: loader.load)

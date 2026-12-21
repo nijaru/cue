@@ -11,6 +11,7 @@ actor RecognizerPool {
             try Task.checkCancellation()
             try file.verify(model.directory.appending(path: file.path))
         }
+        if model == .full { return try CohereFull.load(from: model.directory) }
         if model == .nano { return try await Nano.load(from: model.directory) }
         if model == .ultra { return try await Ultra.load(from: model.directory) }
         return try await LocalModel.load(from: model.directory)
@@ -20,6 +21,8 @@ actor RecognizerPool {
     private let load: @Sendable (SpeechModel) async throws -> Recognizer
     private var resident: (model: SpeechModel, directory: URL, recognize: Recognizer)?
     private var busy = false
+    private var stopping = false
+    private var shutdownWaiters: [CheckedContinuation<Void, Never>] = []
     private var waiters: [(id: UUID, continuation: CheckedContinuation<Void, any Error>)] = []
     private var expiry: Task<Void, Never>?
     private var releaseWhenIdle = false
@@ -56,6 +59,7 @@ actor RecognizerPool {
 
     private func acquire() async throws {
         try Task.checkCancellation()
+        guard !stopping else { throw CancellationError() }
         if busy {
             let id = UUID()
             try await withTaskCancellationHandler {
@@ -66,6 +70,18 @@ actor RecognizerPool {
         }
         busy = true
         expiry?.cancel()
+    }
+
+    // Metal must release its session before ggml's process-exit destructors run.
+    func shutdown() async {
+        stopping = true
+        for waiter in waiters { waiter.continuation.resume(throwing: CancellationError()) }
+        waiters.removeAll()
+        if busy {
+            await withCheckedContinuation { shutdownWaiters.append($0) }
+        } else {
+            release()
+        }
     }
 
     func release() {
@@ -86,7 +102,11 @@ actor RecognizerPool {
             return
         }
         busy = false
-        if releaseWhenIdle {
+        if stopping {
+            release()
+            for waiter in shutdownWaiters { waiter.resume() }
+            shutdownWaiters.removeAll()
+        } else if releaseWhenIdle {
             releaseWhenIdle = false
             release()
         } else if resident != nil {

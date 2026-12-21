@@ -12,7 +12,7 @@ struct CueCLI {
         let usage = """
             Usage: cue transcribe [--model <id>] [--language <auto|code>] <audio-file>
                    cue models list
-                   cue models install <nano|ultra>
+                   cue models install <nano|ultra|full>
                    cue models import <folder>
                    cue models select <id>
                    cue models remove <id>
@@ -82,12 +82,15 @@ struct CueCLI {
                 diagnostic(usage)
                 exit(2)
             }
+            await Transcription.shutdown()
         } catch CueError.missingModel {
+            await Transcription.shutdown()
             let name = args.first == "models" ? args.last! : selected.rawValue
             let hint = name.hasPrefix("local-") ? "Import the model again." : "Run: cue models install \(name)"
             diagnostic("cue: \(CueError.missingModel.localizedDescription) \(hint)")
             exit(1)
         } catch {
+            await Transcription.shutdown()
             diagnostic("cue: \(error.localizedDescription)")
             exit(1)
         }

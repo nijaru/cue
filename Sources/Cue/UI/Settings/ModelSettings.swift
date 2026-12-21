@@ -117,11 +117,11 @@ struct ModelSettings: View {
                     }
                     Button("Cancel") { operation.task?.cancel() }
                         .controlSize(.small)
-                } else if !model.installed || setup.needsRepair.contains(model) {
+                } else if !setup.installedModels.contains(model) || setup.needsRepair.contains(model) {
                     if model.imported {
                         StatusBadge(title: "Reimport needed", tint: .orange)
                     } else {
-                        Button(model.stored ? "Repair" : "Download") { download(model) }
+                        Button(model.stored ? "Repair" : "Download") { setup.download(model) }
                             .controlSize(.small)
                             .disabled(operation.task != nil)
                     }
@@ -153,18 +153,6 @@ struct ModelSettings: View {
                 .truncationMode(.middle)
                 .help(model.name)
             Text("\(model.role) · \(model.size)")
-        }
-    }
-
-    private func download(_ model: SpeechModel) {
-        operation.run(model, setup: setup) {
-            try await model.install { fraction in
-                Task { @MainActor in
-                    if operation.pending == model { operation.progress = fraction }
-                }
-            }
-            setup.needsRepair.remove(model)
-            if model == setup.status.model && setup.status.modelInstalled { setup.warm(model) }
         }
     }
 
