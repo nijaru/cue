@@ -164,13 +164,19 @@ struct DictationSettings: View {
     }
 
     private func permissionRow(_ name: String, purpose: String, action: @escaping () -> Void) -> some View {
-        LabeledContent {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name)
+                Text(purpose)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
             Button("Allow…", action: action)
-                .controlSize(.small)
+                .controlSize(.regular)
+                .fixedSize()
                 .accessibilityLabel("Allow \(name)")
-        } label: {
-            Text(name)
-            Text(purpose)
         }
     }
 }
