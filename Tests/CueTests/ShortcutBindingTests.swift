@@ -4,6 +4,20 @@ import IOKit.hidsystem
 import Testing
 @testable import Cue
 
+@Test func holdUsesModifierFlagsUntilRelease() {
+    let binding = ShortcutBinding.standard
+    var shortcut = Shortcut(activation: .hold)
+    let down = binding.input(type: .flagsChanged, code: kVK_RightCommand, flags: .maskCommand, pressed: false)
+    #expect(shortcut.receive(down ?? .cancel, at: 1) == nil)
+    #expect(binding.modifierIsDown(.maskCommand) == true)
+    #expect(binding.modifierIsDown([]) == false)
+    let left = CGEventFlags(rawValue: UInt64(NX_DEVICELCMDKEYMASK)).union(.maskCommand)
+    #expect(binding.modifierIsDown(left) == false)
+    #expect(shortcut.receive(.tick, at: 1.3) == .start)
+    let up = binding.input(type: .flagsChanged, code: kVK_RightCommand, flags: [], pressed: true)
+    #expect(shortcut.receive(up ?? .cancel, at: 2) == .stop)
+}
+
 @Test func alternateModifierIsSideSpecific() throws {
     let option = try #require(ShortcutBinding.modifier(kVK_RightOption))
     let right = CGEventFlags(rawValue: UInt64(NX_DEVICERALTKEYMASK)).union(.maskAlternate)

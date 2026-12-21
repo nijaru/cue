@@ -1,6 +1,18 @@
 import Testing
 @testable import Cue
 
+@Test func permissionGuideFollowsMissingAccessOnly() {
+    var status = SetupStatus(microphone: true, modelInstalled: true)
+    #expect(status.needsPermissions)
+    #expect(PermissionGuide.Permission.accessibility.needed(for: status))
+    #expect(PermissionGuide.Permission.inputMonitoring.needed(for: status))
+    status.accessibility = true
+    status.shortcutActive = true
+    #expect(!status.needsPermissions)
+    #expect(!PermissionGuide.Permission.inputMonitoring.needed(for: status))
+    #expect(!PermissionGuide.Permission.accessibility.needed(for: status))
+}
+
 @Test func menuDictationDoesNotRequireKeyboardOrAccessibilityAccess() {
     var status = SetupStatus()
     #expect(!status.canRecord)

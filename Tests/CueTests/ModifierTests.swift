@@ -13,7 +13,9 @@ import Testing
     #expect(input(kVK_RightCommand, right) == .down)
     #expect(input(kVK_RightCommand, []) == .up)
     #expect(input(kVK_Command, right) == .chord)
-    for flags: CGEventFlags in [left, right.union(left), right.union(.maskShift), .maskCommand] {
+    #expect(input(kVK_RightCommand, .maskCommand) == .down)
+    #expect(input(kVK_Command, .maskCommand) == .chord)
+    for flags: CGEventFlags in [left, right.union(left), right.union(.maskShift)] {
         #expect(input(kVK_RightCommand, flags) == .chord)
     }
 }

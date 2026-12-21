@@ -52,11 +52,11 @@ turns off on stop or discard, including during transcription.
 
 ## Manual shortcut check
 
-Cue tries the shortcut with Accessibility access first. Grant Input
-Monitoring only if Cue asks. An old grant can appear enabled after
-rebuilding with a different signature. Remove the stale entry and use
-**+** in System Settings to add the current copy (⌘⇧G accepts a full
-path, including the hidden `.build` directory). Reopen Cue if necessary.
+Missing permissions appear at the top of Settings. For Accessibility or
+Input Monitoring, click **Allow…** and drag Cue from the floating card
+into the list in System Settings, or turn on the existing entry. If an
+older build signed with a different identity is already enabled, remove
+that entry before dragging in the new copy. Reopen Cue if macOS asks.
 
 Once authorized and ready to record, Cue activates the shortcut on launch.
 Click the shortcut in Settings to record a left or right modifier,
@@ -83,7 +83,8 @@ The script doesn't create certificates or change trust settings.
   clipboard remains untouched until you explicitly use Copy Last.
 - Try left Command, both Commands, Command-C, Command-Tab and Command-click.
   None should toggle the indicator, even after one right Command tap.
-- In Settings, try Tap with Double-tap off, Hold, and Both. Hold should
+- In Settings, try Tap with Double-tap off, Hold, and Both. In Hold mode,
+  keep the shortcut down while speaking; double taps are ignored. Hold should
   start capture after about 250 ms and stop on release. A chord after
   that delay should discard the take. Both also accepts the configured taps.
 - Check sleep/wake during a hold and verify the next gesture still works.

@@ -2,12 +2,12 @@
 set -eu
 cd "$(dirname "$0")/.."
 swift build --product CueApp
-app=.build/Cue.app
+# Leave the running bundle intact if signing is cancelled or times out.
+stage=$(mktemp -d .build/packaging.XXXXXX)
+trap 'rm -rf "$stage"' EXIT
+app="$stage/Cue.app"
 mkdir -p "$app/Contents/MacOS"
-# Don't overwrite executable pages still mapped by a running build.
-binary="$app/Contents/MacOS/Cue"
-cp "$(swift build --show-bin-path)/CueApp" "$binary.new"
-mv -f "$binary.new" "$binary"
+cp "$(swift build --show-bin-path)/CueApp" "$app/Contents/MacOS/Cue"
 cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0">
@@ -32,3 +32,10 @@ if [ -z "$identity" ]; then
 fi
 codesign --force --sign "$identity" "$app"
 codesign --verify --strict "$app"
+# Replace individual files rather than moving an open app or rewriting mapped pages.
+for file in Info.plist _CodeSignature/CodeResources MacOS/Cue; do
+    target=".build/Cue.app/Contents/$file"
+    mkdir -p "$(dirname "$target")"
+    mv -f "$app/Contents/$file" "$target"
+done
+codesign --verify --strict .build/Cue.app

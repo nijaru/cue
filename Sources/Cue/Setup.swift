@@ -1,4 +1,4 @@
-@preconcurrency import ApplicationServices
+import ApplicationServices
 import AVFoundation
 import CueCore
 import SwiftUI
@@ -11,6 +11,7 @@ struct SetupStatus: Equatable {
     var modelInstalled = false
     var shortcutEnabled = true
 
+    var needsPermissions: Bool { !microphone || !accessibility || needsInputMonitoring }
     var canRecord: Bool { microphone && modelInstalled }
     var shouldTryShortcut: Bool { shortcutEnabled && canRecord && (accessibility || inputMonitoring) }
     var needsInputMonitoring: Bool { shortcutEnabled && canRecord && !shortcutActive && !inputMonitoring }
@@ -105,7 +106,7 @@ struct SetupSettings: View {
     @ObservedObject var setup: Setup
     let presence: AppPresence
     @AppStorage("automaticInsertion") private var automaticInsertion = true
-    @State private var requestedAccessibility = false
+    @State private var guide = PermissionGuide()
     @AppStorage("activation") private var activation = Activation.tap
     @AppStorage("doubleTap") private var doubleTap = true
     @State private var downloading = false
@@ -113,36 +114,39 @@ struct SetupSettings: View {
 
     var body: some View {
         Form {
-            Section("Dictation") {
-                if setup.status.microphone {
-                    MicrophonePicker()
-                } else {
-                    LabeledContent("Microphone") {
-                        Button("Allow…") { requestMicrophone() }
+            if setup.status.needsPermissions {
+                Section {
+                    if !setup.status.microphone {
+                        permission("Microphone", purpose: "Record dictation", action: requestMicrophone)
                     }
+                    if !setup.status.accessibility {
+                        permission("Accessibility", purpose: "Insert text automatically") {
+                            guide.open(.accessibility)
+                        }
+                    }
+                    if setup.status.needsInputMonitoring {
+                        permission("Input Monitoring", purpose: "Use the shortcut in other apps") {
+                            guide.open(.inputMonitoring)
+                        }
+                    }
+                } header: {
+                    Label("Permissions", systemImage: "exclamationmark.triangle.fill")
+                        .labelStyle(.titleAndIcon)
+                        .foregroundStyle(.primary, .orange)
                 }
-                if setup.status.accessibility {
-                    Toggle("Insert text automatically", isOn: $automaticInsertion)
-                } else {
-                    LabeledContent("Automatic insertion") {
-                        Button(requestedAccessibility ? "Open Accessibility…" : "Allow Accessibility…") { requestAccessibility() }
+            }
+            if setup.status.microphone || setup.status.accessibility {
+                Section("Dictation") {
+                    if setup.status.microphone { MicrophonePicker() }
+                    if setup.status.accessibility {
+                        Toggle("Insert text automatically", isOn: $automaticInsertion)
                     }
                 }
             }
             Section("Shortcut") {
                 ShortcutRecorder(setup: setup)
                 if setup.binding != nil {
-                    if setup.status.needsInputMonitoring {
-                        LabeledContent {
-                            Button("Allow…") {
-                                if !CGRequestListenEventAccess() { openPrivacy("ListenEvent") }
-                                setup.refresh()
-                            }
-                        } label: {
-                            Text("Input Monitoring")
-                            Text("Use the shortcut in other apps.")
-                        }
-                    } else if setup.status.shouldTryShortcut && !setup.status.shortcutActive {
+                    if setup.status.shouldTryShortcut && !setup.status.shortcutActive && !setup.status.needsInputMonitoring {
                         Text("Reopen Cue to activate the shortcut.").foregroundStyle(.secondary)
                     }
                     Picker("Activation", selection: $activation) {
@@ -173,6 +177,13 @@ struct SetupSettings: View {
         }
         .formStyle(.grouped)
         .frame(width: 450, height: 620)
+        .onChange(of: setup.status) { guide.refresh(setup.status) }
+        .onDisappear { guide.dismiss() }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didActivateApplicationNotification)) { notification in
+            guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                  app.processIdentifier != getpid(), app.bundleIdentifier != "com.apple.systempreferences" else { return }
+            guide.dismiss()
+        }
         .onChange(of: automaticInsertion) { setup.refresh() }
         .onChange(of: activation) { setup.monitor.reset() }
         .onChange(of: doubleTap) { setup.monitor.reset() }
@@ -197,15 +208,13 @@ struct SetupSettings: View {
         }
     }
 
-    private func requestAccessibility() {
-        if requestedAccessibility {
-            openPrivacy("Accessibility")
-        } else {
-            requestedAccessibility = true
-            let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-            _ = AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary)
+    private func permission(_ name: String, purpose: String, action: @escaping () -> Void) -> some View {
+        LabeledContent {
+            Button("Allow…", action: action).accessibilityLabel("Allow \(name)")
+        } label: {
+            Text(name)
+            Text(purpose)
         }
-        setup.refresh()
     }
 
     private func openPrivacy(_ pane: String) {

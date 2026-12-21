@@ -66,7 +66,7 @@ final class ShortcutMonitor: NSObject {
         let key = Int(event.getIntegerValueField(.keyboardEventKeycode))
         guard let input = binding.input(type: type, code: key, flags: event.flags,
                                         pressed: dictation.session.expectsDown) else { return }
-        send(input, at: Double(event.timestamp) / 1e9)
+        send(input, at: ProcessInfo.processInfo.systemUptime)
     }
 
     private func send(_ input: Shortcut.Input, at time: Double) {
@@ -84,7 +84,8 @@ final class ShortcutMonitor: NSObject {
     }
 
     @objc private func checkPress() {
-        let down = CGEventSource.keyState(.combinedSessionState, key: CGKeyCode(binding.key))
+        let down = binding.modifierIsDown(CGEventSource.flagsState(.combinedSessionState))
+            ?? CGEventSource.keyState(.combinedSessionState, key: CGKeyCode(binding.key))
         // Give an already queued release one run-loop interval to arrive.
         if down || missingRelease {
             send(down ? .tick : .cancel, at: ProcessInfo.processInfo.systemUptime)

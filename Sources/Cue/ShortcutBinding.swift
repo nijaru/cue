@@ -61,6 +61,13 @@ struct ShortcutBinding: Equatable, Codable {
         return Self(key: key, modifiers: mods.rawValue, label: prefix + name)
     }
 
+    // Modifier transitions are flagsChanged, not ordinary key-down events.
+    // The virtual key identifies the side even when the event lacks NX bits.
+    func modifierIsDown(_ flags: CGEventFlags) -> Bool? {
+        guard let (_, mask, _, opposite) = Self.sides[key] else { return nil }
+        return flags.contains(mask) && flags.rawValue & UInt64(opposite) == 0
+    }
+
     func input(type: CGEventType, code: Int, flags: CGEventFlags, pressed: Bool) -> Shortcut.Input? {
         if type == .keyDown && code == kVK_Escape { return .cancel }
         let mods = flags.intersection(Self.mask)
@@ -68,9 +75,9 @@ struct ShortcutBinding: Equatable, Codable {
             if type == .keyUp { return nil }
             guard type == .flagsChanged, code == key, !flags.contains(.maskSecondaryFn),
                   flags.rawValue & UInt64(opposite) == 0 else { return .chord }
-            let down = flags.rawValue & UInt64(own) != 0
-            guard mods == (down ? mask : []) else { return .chord }
-            return down ? .down : .up
+            if mods == mask { return .down }
+            guard mods.isEmpty, flags.rawValue & UInt64(own) == 0 else { return .chord }
+            return .up
         }
         switch type {
         case .flagsChanged:
