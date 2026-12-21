@@ -38,28 +38,12 @@ struct ModelSettings: View {
 
     var body: some View {
         Form {
-            Section("Speech models") {
+            Section {
                 ForEach(setup.models, id: \.rawValue) { model in
                     modelRow(model)
                 }
-            }
 
-            if setup.cleanup.installed {
-                Section("Cleanup") {
-                    LabeledContent("Emberon-2") {
-                        Text("200 MB").foregroundStyle(.secondary)
-                        Button("Remove Emberon-2", systemImage: "trash", role: .destructive) {
-                            setup.cleanup.remove()
-                        }
-                        .labelStyle(.iconOnly)
-                        .buttonStyle(.borderless)
-                        .disabled(busy || setup.cleanup.task != nil)
-                    }
-                }
-            }
-
-            Section {
-                LabeledContent("Local model") {
+                LabeledContent("Local speech model") {
                     if operation.task != nil && operation.pending == nil {
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small)
@@ -81,12 +65,28 @@ struct ModelSettings: View {
                             )
                         : nil
                 )
+            } header: {
+                Text("Speech models")
             } footer: {
                 if let failure = operation.failure {
                     Label(failure, systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.secondary, .orange)
                 } else {
                     Text("Choose or drop a compatible GGUF speech model.")
+                }
+            }
+
+            if setup.cleanup.installed {
+                Section("Cleanup") {
+                    LabeledContent("Emberon-2") {
+                        Text("200 MB").foregroundStyle(.secondary)
+                        Button("Remove Emberon-2", systemImage: "trash", role: .destructive) {
+                            setup.cleanup.remove()
+                        }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                        .disabled(busy || setup.cleanup.task != nil)
+                    }
                 }
             }
         }
