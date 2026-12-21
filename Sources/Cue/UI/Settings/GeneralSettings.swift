@@ -26,10 +26,7 @@ struct GeneralSettings: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    if updates.enabled {
-                        Button("Check for Updates…", action: updates.check)
-                            .disabled(!updates.canCheck)
-                    }
+                    UpdateButton(updates: updates)
                 }
                 .padding(.vertical, 4)
                 if updates.enabled {
@@ -39,6 +36,10 @@ struct GeneralSettings: View {
                         Toggle("Automatically install updates", isOn: Binding(
                             get: { updates.install }, set: updates.setInstall))
                     }
+                }
+            } footer: {
+                if !updates.enabled {
+                    Text("Built from source. Rebuild Cue to update it.")
                 }
             }
 

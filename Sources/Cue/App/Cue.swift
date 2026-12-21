@@ -20,7 +20,7 @@ struct Cue: App {
         )) {
             CueMenu(setup: setup, selection: $selection)
             Divider()
-            UpdateMenu(updates: setup.updates)
+            UpdateButton(updates: setup.updates)
             SettingsLink().keyboardShortcut(",")
             Button("Quit Cue") { NSApplication.shared.terminate(nil) }.keyboardShortcut("q")
         }
@@ -76,12 +76,14 @@ struct Cue: App {
     }
 }
 
-private struct UpdateMenu: View {
+struct UpdateButton: View {
     @ObservedObject var updates: Updates
 
     var body: some View {
         if updates.enabled {
             Button("Check for Updates…", action: updates.check).disabled(!updates.canCheck)
+        } else {
+            Link("View Releases…", destination: URL(string: "https://github.com/nijaru/cue/releases")!)
         }
     }
 }

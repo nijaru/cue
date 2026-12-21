@@ -18,7 +18,7 @@ The **Build macOS release** workflow runs tests and uploads the ZIP and SHA-256 
 
 ### Signing updates
 
-Only packaged builds start Sparkle. Check for Updates is available from the menu bar and General settings. Automatic checks and installation are opt-in. Direct downloads and Homebrew use the same ZIP; the cask should declare `auto_updates true`.
+Source builds show **View Releases…** in the menu bar and General settings. Rebuild from source to update them. Packaged builds use Sparkle and show **Check for Updates…** instead. Automatic checks and installation are opt-in. Direct downloads and Homebrew use the same ZIP; the cask should declare `auto_updates true`.
 
 For each new release, increment both `CFBundleVersion` (Sparkle’s build number) and `CFBundleShortVersionString`. After packaging, run `sh Scripts/sign-updates.sh` on the signing Mac. It uses the `com.nijaru.Cue` Sparkle key in Keychain to generate `.build/dist/appcast.xml` and verify both signatures. Keep a secure backup of the signing key. Never commit it or send it to CI.
 
