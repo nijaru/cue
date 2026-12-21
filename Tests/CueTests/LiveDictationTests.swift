@@ -7,11 +7,13 @@ import Testing
 struct LiveDictationTests {
     @Test func meterReflectsOnlyRecentAudio() {
         let take = Recording {}
-        #expect(take.level == 0)
+        #expect(take.waveform.allSatisfy { $0 == 0 })
         take.samples.withLock { $0.append(-0.25) }
-        #expect(take.level == 0.5)
-        take.samples.withLock { $0.append(contentsOf: repeatElement(0, count: 1600)) }
-        #expect(take.level == 0)
+        #expect(take.waveform.last == 0.5)
+        take.samples.withLock { $0.append(contentsOf: repeatElement(0, count: 640)) }
+        #expect(take.waveform[18] == 0.5)
+        take.samples.withLock { $0.append(contentsOf: repeatElement(0, count: 19 * 640)) }
+        #expect(take.waveform.allSatisfy { $0 == 0 })
     }
 
     @Test func automaticInputAvoidsHeadsets() {
@@ -63,6 +65,33 @@ struct LiveDictationTests {
         #expect(live.last == "hello")
         #expect(live.message == nil)
         #expect(edits == (automaticInsertion ? ["hello"] : []))
+    }
+
+    @Test func stopControlOnlyStopsItsOwnTake() async throws {
+        let events = AsyncStream<Void>.makeStream()
+        let live = LiveDictation(insertion: TextInsertion { nil }, record: { take in
+            await take.ready()
+            events.continuation.yield()
+            for try await _ in take.end.stream {}
+            return [0.1]
+        }, recognize: { _ in "finished" })
+        var started = events.stream.makeAsyncIterator()
+        live.send(.toggle)
+        _ = await started.next()
+        guard case .recording(let id) = live.session.phase else {
+            Issue.record("Missing recording")
+            return
+        }
+        live.stop(id)
+        live.stop(id)
+        await live.work?.value
+        #expect(live.session.phase == .idle)
+        #expect(live.last == "finished")
+        live.send(.toggle)
+        _ = await started.next()
+        live.stop(id)
+        #expect(live.session.recording)
+        live.send(.cancel)
     }
 
     @Test func cancelWhileRecognizingSuppressesResult() async throws {

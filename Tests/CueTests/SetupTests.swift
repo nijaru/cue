@@ -15,6 +15,13 @@ import Testing
     #expect(status.canRecord)
 }
 
+@Test func dockPresenceFollowsWindowsInMenuBarMode() {
+    #expect(!Placement.menuBar.showsDock(hasWindows: false))
+    #expect(Placement.menuBar.showsDock(hasWindows: true))
+    #expect(Placement.both.showsDock(hasWindows: false))
+    #expect(Placement.dock.showsDock(hasWindows: false))
+}
+
 @Test func shortcutCanUseEitherGrant() {
     var status = SetupStatus(microphone: true, accessibility: true, modelInstalled: true)
     #expect(status.shouldTryShortcut)

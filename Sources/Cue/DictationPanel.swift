@@ -1,24 +1,27 @@
 import SwiftUI
 
-/// A passive recording indicator: never become the editor or consume input.
+/// The controls accept a first click without activating Cue or taking editor focus.
 @MainActor
 final class DictationPanel {
     private var panel: NSPanel?
     private var dismissal: Task<Void, Never>?
 
-    func observe(_ dictation: LiveDictation) {
-        let (phase, message) = withObservationTracking {
-            (dictation.session.phase, dictation.message)
-        } onChange: { [weak self] in
-            Task { @MainActor in self?.observe(dictation) }
-        }
+    func update(_ dictation: LiveDictation) {
         dismissal?.cancel()
-        if phase == .idle && message == nil {
+        let idle = dictation.session.phase == .idle
+        if idle && dictation.message == nil {
             hide()
             return
         }
         if panel == nil { show(dictation) }
-        if phase == .idle {
+        guard let panel, let screen = panel.screen ?? NSScreen.main else { return }
+        let width: CGFloat = idle ? 338 : 192
+        let visible = screen.visibleFrame
+        panel.ignoresMouseEvents = idle
+        panel.setFrame(NSRect(x: visible.midX - width / 2, y: visible.minY + 20,
+                              width: width, height: idle ? 64 : 52), display: true)
+        panel.orderFrontRegardless()
+        if idle {
             dismissal = Task {
                 try? await Task.sleep(for: .seconds(3))
                 if !Task.isCancelled { hide() }
@@ -27,20 +30,19 @@ final class DictationPanel {
     }
 
     private func show(_ dictation: LiveDictation) {
-        guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
-        let frame = screen.visibleFrame
-        let rect = NSRect(x: frame.midX - 170, y: frame.minY + 28, width: 340, height: 68)
-        let panel = NSPanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel],
-                            backing: .buffered, defer: false)
+        let screen = NSScreen.main ?? NSScreen.screens.first
+        let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
+                            backing: .buffered, defer: false, screen: screen)
         panel.backgroundColor = .clear
         panel.isOpaque = false
         panel.hasShadow = false
-        panel.ignoresMouseEvents = true
+        panel.becomesKeyOnlyIfNeeded = true
         panel.hidesOnDeactivate = false
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-        panel.contentView = NSHostingView(rootView: DictationIndicator(dictation: dictation))
-        panel.orderFrontRegardless()
+        let view = IndicatorHost(rootView: DictationIndicator(dictation: dictation))
+        view.sizingOptions = []
+        panel.contentView = view
         self.panel = panel
     }
 
@@ -50,45 +52,67 @@ final class DictationPanel {
     }
 }
 
+private final class IndicatorHost: NSHostingView<DictationIndicator> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
 private struct DictationIndicator: View {
     let dictation: LiveDictation
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 9) {
+            if dictation.session.phase != .idle {
+                Button { dictation.send(.cancel) } label: {
+                    Image(systemName: "xmark").font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.75)).frame(width: 26, height: 28)
+                        .contentShape(Rectangle())
+                }
+                .help("Discard")
+                .accessibilityLabel("Discard")
+            }
             switch dictation.session.phase {
-            case .recording:
+            case .recording(let id):
                 if let start = dictation.startedAt {
-                    Circle().fill(.red).frame(width: 9, height: 9)
-                    TimelineView(.periodic(from: start, by: 0.08)) { context in
-                        let seconds = max(0, Int(context.date.timeIntervalSince(start)))
-                        let level = dictation.level
-                        HStack(spacing: 3) {
-                            ForEach(0..<10, id: \.self) { i in
-                                Capsule().opacity(Double(i) < level * 10 ? 1 : 0.2)
-                                    .frame(width: 3, height: 14)
+                    TimelineView(.periodic(from: start, by: 0.04)) { context in
+                        HStack(spacing: 9) {
+                            HStack(spacing: 1) {
+                                let peaks = dictation.waveform
+                                ForEach(peaks.indices, id: \.self) { index in
+                                    Capsule().frame(width: 2, height: 3 + 18 * peaks[index])
+                                }
                             }
+                            .accessibilityHidden(true)
+                            let seconds = max(0, Int(context.date.timeIntervalSince(start)))
+                            Text(String(format: "%d:%02d", seconds / 60, seconds % 60))
+                                .monospacedDigit()
                         }
-                        .accessibilityHidden(true)
-                        Text(String(format: "%d:%02d", seconds / 60, seconds % 60))
-                            .monospacedDigit()
                     }
+                    Button { dictation.stop(id) } label: {
+                        RoundedRectangle(cornerRadius: 3).fill(.white).frame(width: 10, height: 10)
+                            .frame(width: 24, height: 24).background(.red, in: Circle())
+                    }
+                    .help("Stop and transcribe")
+                    .accessibilityLabel("Stop and transcribe")
                 } else {
-                    ProgressView().controlSize(.small)
                     Text("Starting…")
+                    ProgressView().controlSize(.small)
                 }
             case .processing:
-                ProgressView().controlSize(.small)
                 Text("Transcribing…")
+                ProgressView().controlSize(.small)
             case .idle:
                 Text(dictation.message ?? "").lineLimit(2).multilineTextAlignment(.center)
             }
         }
-        .font(.body.weight(.medium))
-        .padding(.horizontal, 18)
-        .padding(.vertical, 11)
-        .background(.regularMaterial, in: Capsule())
-        .shadow(color: .black.opacity(0.18), radius: 5, y: 2)
-        .padding(.horizontal, 8)
+        .buttonStyle(.plain)
+        .font(.system(size: 12, weight: .medium))
+        .foregroundStyle(.white)
+        .environment(\.colorScheme, .dark)
+        .padding(.leading, 6).padding(.trailing, 9)
+        .frame(minHeight: 38)
+        .background(Color(white: 0.1).opacity(0.97), in: Capsule())
+        .overlay(Capsule().strokeBorder(.white.opacity(0.16)))
+        .shadow(color: .black.opacity(0.22), radius: 4, y: 2)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

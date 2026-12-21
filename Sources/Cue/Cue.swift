@@ -2,12 +2,19 @@ import SwiftUI
 
 @main
 struct Cue: App {
+    @NSApplicationDelegateAdaptor(AppPresence.self) private var presence
+    @Environment(\.openSettings) private var openSettings
     @StateObject private var setup = Setup()
     @State private var selection: AudioFileSelection?
 
     var body: some Scene {
-        MenuBarExtra("Cue", systemImage: setup.dictation.symbol) {
+        MenuBarExtra("Cue", systemImage: setup.dictation.symbol, isInserted: Binding(
+            get: { presence.inMenuBar }, set: { presence.inMenuBar = $0 }
+        )) {
             CueMenu(setup: setup, selection: $selection)
+            Divider()
+            SettingsLink().keyboardShortcut(",")
+            Button("Quit Cue") { NSApplication.shared.terminate(nil) }.keyboardShortcut("q")
         }
         Window("Transcript", id: "transcript") {
             ZStack {
@@ -16,7 +23,9 @@ struct Cue: App {
                         .id(selection.id)
                 }
             }
+            .onAppear { presence.show(.transcript) }
             .onDisappear {
+                presence.close(.transcript)
                 selection = nil
                 setup.refresh()
             }
@@ -26,7 +35,20 @@ struct Cue: App {
         .defaultLaunchBehavior(.suppressed)
         .restorationBehavior(.disabled)
         Settings {
-            SetupSettings(setup: setup)
+            SetupSettings(setup: setup, presence: presence)
+                .onAppear {
+                    presence.show(.settings)
+                    NSApp.activate()
+                }
+                .onDisappear { presence.close(.settings) }
+        }
+        .onChange(of: presence.placement, initial: true) {
+            presence.reopen = { [openSettings] in openSettings() }
+        }
+        .commands {
+            CommandMenu("Dictation") {
+                CueMenu(setup: setup, selection: $selection)
+            }
         }
     }
 }
@@ -43,11 +65,11 @@ private struct CueMenu: View {
             if setup.status.canRecord {
                 Button("Start Dictation") { dictation.send(.toggle) }
             } else {
-                Button("Set Up Dictation…") { showSettings() }
+                Button("Set Up Dictation…") { openSettings() }
             }
             if let message = dictation.message { Text(message) }
-        case .recording:
-            Button("Stop Dictation") { dictation.send(.toggle) }
+        case .recording(let id):
+            Button("Stop Dictation") { dictation.stop(id) }
             Button("Discard") { dictation.send(.cancel) }
         case .processing:
             Button("Cancel Transcription") { dictation.send(.cancel) }
@@ -62,14 +84,6 @@ private struct CueMenu: View {
             Button("Paste Last") { dictation.pasteLast() }
                 .disabled(!setup.status.accessibility || dictation.session.phase != .idle)
         }
-        Divider()
-        Button("Settings…") { showSettings() }.keyboardShortcut(",")
-        Button("Quit Cue") { NSApplication.shared.terminate(nil) }.keyboardShortcut("q")
-    }
-
-    private func showSettings() {
-        NSApp.activate()
-        openSettings()
     }
 }
 

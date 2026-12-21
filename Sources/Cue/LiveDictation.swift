@@ -10,7 +10,7 @@ final class LiveDictation {
     private(set) var message: String?
     private(set) var startedAt: Date?
     var ready: Bool { startedAt != nil }
-    var level: Double { take?.level ?? 0 }
+    var waveform: [Double] { take?.waveform ?? [] }
     @ObservationIgnored private(set) var work: Task<Void, Never>?
     @ObservationIgnored private var take: Recording?
     private let insertion: TextInsertion
@@ -31,6 +31,11 @@ final class LiveDictation {
         case .processing: "ellipsis.circle"
         case .idle: message == nil ? "waveform" : "exclamationmark.triangle"
         }
+    }
+
+    func stop(_ id: UUID) {
+        guard session.phase == .recording(id) else { return }
+        send(.toggle)
     }
 
     func pasteLast() {

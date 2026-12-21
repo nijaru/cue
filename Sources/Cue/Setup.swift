@@ -25,10 +25,27 @@ final class Setup: NSObject, ObservableObject {
 
     override init() {
         super.init()
-        panel.observe(dictation)
+        observeDictation()
         refresh()
         for name in [NSApplication.didBecomeActiveNotification, NSMenu.didBeginTrackingNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: name, object: nil)
+        }
+    }
+
+    // MenuBarExtra observes Setup, not changes inside its nested session.
+    private func observeDictation() {
+        withObservationTracking {
+            _ = dictation.session.phase
+            _ = dictation.startedAt
+            _ = dictation.message
+            _ = dictation.last
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                self.observeDictation()
+                self.objectWillChange.send()
+                self.panel.update(self.dictation)
+            }
         }
     }
 
@@ -78,6 +95,7 @@ private struct MicrophonePicker: View {
 
 struct SetupSettings: View {
     @ObservedObject var setup: Setup
+    let presence: AppPresence
     @AppStorage("shortcutEnabled") private var shortcutEnabled = true
     @AppStorage("automaticInsertion") private var automaticInsertion = true
     @State private var requestedAccessibility = false
@@ -96,24 +114,11 @@ struct SetupSettings: View {
                         Button("Allow…") { requestMicrophone() }
                     }
                 }
-                LabeledContent {
-                    if setup.status.modelInstalled {
-                        Text("\(Nano.downloadBytes / 1_000_000) MB").foregroundStyle(.secondary)
-                    } else if downloading {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Button("Download · \(Nano.downloadBytes / 1_000_000) MB") { download() }
-                    }
-                } label: {
-                    Text("Cohere Transcribe 2 Nano")
-                    Text("English · On device")
-                }
-                if let downloadError { Text(downloadError).foregroundStyle(.secondary) }
                 if setup.status.accessibility {
                     Toggle("Insert text automatically", isOn: $automaticInsertion)
                 } else {
                     LabeledContent("Automatic insertion") {
-                        Button("Allow Accessibility…") { requestAccessibility() }
+                        Button(requestedAccessibility ? "Open Accessibility…" : "Allow Accessibility…") { requestAccessibility() }
                     }
                 }
             }
@@ -137,15 +142,25 @@ struct SetupSettings: View {
                     if activation.allowsTap { Toggle("Double-tap", isOn: $doubleTap) }
                 }
             }
-            if setup.status.needsInputMonitoring || (requestedAccessibility && !setup.status.accessibility) {
-                Button("Show Cue in Finder") {
-                    NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+            Section("Model") {
+                LabeledContent {
+                    if setup.status.modelInstalled {
+                        Text("\(Nano.downloadBytes / 1_000_000) MB").foregroundStyle(.secondary)
+                    } else if downloading {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Button("Download · \(Nano.downloadBytes / 1_000_000) MB") { download() }
+                    }
+                } label: {
+                    Text("Cohere Transcribe 2 Nano")
+                    Text("English · On device")
                 }
-                .help("Drag this copy of Cue into the permission list in System Settings.")
+                if let downloadError { Text(downloadError).foregroundStyle(.secondary) }
             }
+            GeneralSettings(presence: presence)
         }
         .formStyle(.grouped)
-        .frame(width: 440, height: 480)
+        .frame(width: 440, height: 580)
         .onChange(of: automaticInsertion) { setup.refresh() }
         .onChange(of: shortcutEnabled) { setup.refresh() }
         .onChange(of: activation) { setup.monitor.reset() }

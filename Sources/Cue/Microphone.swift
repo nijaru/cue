@@ -10,9 +10,14 @@ final class Recording: Sendable {
 
     init(ready: @escaping @MainActor @Sendable () -> Void) { self.ready = ready }
 
-    var level: Double {
-        samples.withLock { samples in
-            let peak = samples.suffix(1600).reduce(Float.zero) { max($0, abs($1)) }
+    /// Twenty 40 ms peaks, aligned to the audio clock rather than UI redraws.
+    var waveform: [Double] {
+        let width = 640
+        let recent = samples.withLock { Array($0.suffix(20 * width)) }
+        return (0..<20).map { index in
+            let end = recent.count - (19 - index) * width
+            guard end > 0 else { return 0 }
+            let peak = recent[max(0, end - width)..<end].reduce(Float.zero) { max($0, abs($1)) }
             return min(1, sqrt(Double(peak)))
         }
     }

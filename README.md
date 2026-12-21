@@ -33,7 +33,8 @@ and install Nano if needed. Those are the only requirements for
 for automatic insertion and Paste Last.
 
 Choose **Start Dictation**. Wait for the floating level meter before speaking.
-Choose **Stop Dictation** and wait for processing to finish.
+Click the red stop button on the meter or choose **Stop Dictation**.
+Click × to discard instead.
 Cue replaces the current selection in the original
 editor only if it's still focused and supports direct text replacement.
 It skips secure fields and doesn't send keystrokes or press Return.
@@ -52,10 +53,10 @@ turns off on stop or discard, including during transcription.
 ## Manual shortcut check
 
 Cue tries the shortcut with Accessibility access first. Grant Input
-Monitoring only if Cue asks. If Cue is missing from a permission list,
-use **Show Cue in Finder** and drag the selected app into that list.
-An old grant can appear enabled after rebuilding. Remove the stale entry,
-add the current copy and reopen Cue if necessary.
+Monitoring only if Cue asks. An old grant can appear enabled after
+rebuilding with a different signature. Remove the stale entry and use
+**+** in System Settings to add the current copy (⌘⇧G accepts a full
+path, including the hidden `.build` directory). Reopen Cue if necessary.
 
 Once authorized and ready to record, Cue activates the shortcut on launch.
 Turn off **Right ⌘** in Settings for menu-only dictation. The
@@ -66,7 +67,10 @@ code-signing identity named `Cue Local Development` if available. It falls
 back to ad hoc signing, which can reset permissions when the build changes.
 The script doesn't create certificates or change trust settings.
 
-- Open Settings from the menu. Check that Cue has no Dock icon.
+- In Menu Bar mode, check that opening Settings or a transcript shows
+  Cue in the Dock and closing the last window hides it. The floating
+  meter shouldn't trigger a Dock icon. General also offers Dock and
+  Menu Bar and Dock modes. Launch at login is opt-in.
 - Focus TextEdit. Double-tap right Command. The waveform should become a
   stop icon without moving focus. Speak and tap once to transcribe.
   Press Escape during capture or processing to discard instead. Verify
