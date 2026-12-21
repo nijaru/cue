@@ -4,15 +4,14 @@ Cue is a menu bar app for offline dictation on macOS. It can also transcribe aud
 
 ## Installation
 
-Requires macOS 15 or later on Apple Silicon.
+Cue requires an Apple Silicon Mac running macOS 15 or later. Build from source with Swift 6 or later:
 
 ```sh
-brew install --cask nijaru/tap/cue
+git clone https://github.com/nijaru/cue.git
+cd cue
+sh Scripts/build-app.sh
+open .build/Cue.app
 ```
-
-Alternatively, download the ZIP from [GitHub Releases](https://github.com/nijaru/cue/releases/latest), unzip it, and move `Cue.app` to Applications.
-
-Cue is ad hoc signed and not notarized by Apple. If macOS blocks the first launch, choose **System Settings → Privacy & Security → Open Anyway** only if you trust the download.
 
 On first launch, download a [model](#models) and allow microphone access. Grant Accessibility access to let Cue insert text at the cursor and handle Return and Escape. If the global shortcut is unavailable, Cue may also ask for Input Monitoring.
 
@@ -49,11 +48,12 @@ All three detect the spoken language automatically. With either Cohere model, yo
 The `cue` command writes the transcript to standard output. It runs independently of the menu bar app and needs no microphone or Accessibility permissions.
 
 ```sh
-cue models list
-cue transcribe recording.m4a > transcript.txt
+swift build --product cue
+.build/debug/cue models install nano
+.build/debug/cue transcribe --model nano recording.m4a > transcript.txt
 ```
 
-Homebrew installs `cue` on your PATH. With the ZIP, use `/Applications/Cue.app/Contents/Helpers/cue`. Run `cue --help` for model installation and language options.
+Omit `--model` to use the model selected in the app. Run `.build/debug/cue --help` for all commands.
 
 ## Development
 
