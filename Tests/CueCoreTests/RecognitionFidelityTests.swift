@@ -52,6 +52,18 @@ private func exercise(_ model: SpeechModel) async throws {
         seed = seed &* 1_664_525 &+ 1_013_904_223
         return Float(Int32(bitPattern: seed)) / Float(Int32.max) * 0.005
     }
+    // A speech detector can miss an entire short, quiet correction.
+    let correction = try await speak("No.").map { $0 * 0.015 }
+    #expect(try await words(correction) == ["no"])
+
+    // Six seconds of mains hum and short, decaying key-like clicks.
+    var background = (0..<96_000).map { Float(sin(Double($0) * 2 * .pi * 60 / 16_000)) * 0.02 }
+    for start in stride(from: 5_000, to: 95_000, by: 4_371) {
+        for j in 0..<300 {
+            background[start + j] += Float(sin(Double(j) * 1.3) * exp(-Double(j) / 55) * 0.14)
+        }
+    }
+    #expect(try await words(background).isEmpty)
     let phrase = try await speak("Do not restart the server. Check the logs first.")
     let expected = "do not restart the server check the logs first".split(separator: " ")
     #expect(try await words(noise).isEmpty)
