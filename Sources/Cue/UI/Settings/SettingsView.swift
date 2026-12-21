@@ -29,7 +29,7 @@ struct SettingsView: View {
             Group {
                 switch setup.page {
                 case .general:
-                    GeneralSettings(presence: presence)
+                    GeneralSettings(presence: presence, updates: setup.updates)
                 case .dictation:
                     DictationSettings(setup: setup, guide: guide)
                 case .models:

@@ -74,6 +74,8 @@ final class Setup: NSObject {
     }
     var editingShortcut = false { didSet { refresh() } }
 
+    let updates = Updates()
+
     override init() {
         super.init()
         dictation.cleanup = cleanup

@@ -20,6 +20,13 @@ struct Cue: App {
         )) {
             CueMenu(setup: setup, selection: $selection)
             Divider()
+            if case .available(let version) = setup.updates.result {
+                Button("Cue \(version) Available…") {
+                    setup.page = .general
+                    openSettings()
+                    NSApp.activate()
+                }
+            }
             SettingsLink().keyboardShortcut(",")
             Button("Quit Cue") { NSApplication.shared.terminate(nil) }.keyboardShortcut("q")
         }

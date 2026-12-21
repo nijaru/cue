@@ -5,13 +5,7 @@ struct GeneralSettings: View {
     @Bindable var presence: AppPresence
     @State private var login = SMAppService.mainApp.status
     @State private var failure: String?
-    @State private var checking = false
-    @State private var update: UpdateCheck?
-    @State private var checkFailed = false
-
-    private var version: String? {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
-    }
+    @Bindable var updates: Updates
 
     var body: some View {
         Form {
@@ -23,7 +17,7 @@ struct GeneralSettings: View {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Text("Cue")
                                 .font(.title2.weight(.semibold))
-                            if let version {
+                            if let version = updates.version {
                                 StatusBadge(title: "v\(version)")
                             }
                         }
@@ -32,16 +26,20 @@ struct GeneralSettings: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    if version != nil {
-                        Button(checking ? "Checking…" : "Check for Updates") { checking = true }
-                            .disabled(checking)
+                    if updates.version != nil {
+                        Button(updates.checking ? "Checking…" : "Check for Updates") {
+                            Task { await updates.check() }
+                        }
+                        .disabled(updates.checking)
                     }
                 }
                 .padding(.vertical, 4)
+                Toggle("Automatically check for updates", isOn: $updates.automatic)
+                    .help("Check GitHub at launch and every 24 hours. Updates are installed manually.")
             } footer: {
-                if checkFailed {
+                if updates.failed {
                     Text("Couldn’t check for updates. Try again later.")
-                } else if let update {
+                } else if let update = updates.result {
                     switch update {
                     case .current: Text("Cue is up to date.")
                     case .unpublished: Text("No public release found on GitHub.")
@@ -91,13 +89,5 @@ struct GeneralSettings: View {
             }
         }
         .formStyle(.grouped)
-        .task(id: checking) {
-            guard checking, let version else { return }
-            update = nil
-            checkFailed = false
-            defer { checking = false }
-            do { update = try await UpdateCheck.latest(installed: version) }
-            catch { checkFailed = !Task.isCancelled }
-        }
     }
 }

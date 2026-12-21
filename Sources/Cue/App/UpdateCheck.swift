@@ -1,4 +1,46 @@
 import Foundation
+import Observation
+
+@MainActor @Observable
+final class Updates {
+    let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+    private(set) var result: UpdateCheck?
+    private(set) var failed = false
+    private(set) var checking = false
+    @ObservationIgnored private var schedule: Task<Void, Never>?
+    var automatic = UserDefaults.standard.bool(forKey: "automaticUpdateChecks") {
+        didSet {
+            UserDefaults.standard.set(automatic, forKey: "automaticUpdateChecks")
+            reschedule()
+        }
+    }
+
+    init() { reschedule() }
+
+    private func reschedule() {
+        schedule?.cancel()
+        guard automatic, version != nil else { return }
+        schedule = Task { [weak self] in
+            while !Task.isCancelled, self != nil {
+                await self?.check()
+                try? await Task.sleep(for: .seconds(86_400))
+            }
+        }
+    }
+
+    func check() async {
+        guard !checking, let version else { return }
+        checking = true
+        failed = false
+        defer { checking = false }
+        do { result = try await UpdateCheck.latest(installed: version) }
+        catch {
+            guard !Task.isCancelled else { return }
+            result = nil
+            failed = true
+        }
+    }
+}
 
 /// A user-initiated availability check only. Never run an installer or a shell command.
 enum UpdateCheck: Equatable {
