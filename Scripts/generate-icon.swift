@@ -35,38 +35,29 @@ func renderIcon(size: Int) -> CGImage {
         color: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.36)
     )
     ctx.addPath(squircle)
-    ctx.setFillColor(CGColor(srgbRed: 0.08, green: 0.09, blue: 0.11, alpha: 1))
+    ctx.setFillColor(CGColor(gray: 0, alpha: 1))
     ctx.fillPath()
     ctx.restoreGState()
 
-    // Clip the background to the icon body.
     ctx.saveGState()
-    ctx.addPath(squircle)
-    ctx.clip()
-
     ctx.translateBy(x: inset, y: inset)
     ctx.scaleBy(x: body.width, y: body.height)
-    let background = CGGradient(colorsSpace: colorSpace, colors: [
-        CGColor(srgbRed: 0.28, green: 0.29, blue: 0.52, alpha: 1),
-        CGColor(srgbRed: 0.105, green: 0.105, blue: 0.22, alpha: 1),
-        CGColor(srgbRed: 0.042, green: 0.04, blue: 0.105, alpha: 1),
-    ] as CFArray, locations: [0, 0.55, 1])!
-    ctx.drawLinearGradient(background, start: CGPoint(x: 0.24, y: 1), end: CGPoint(x: 0.7, y: 0),
-                           options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
 
-    // A radial cut leaves room for the waveform to cross the ring.
+    // Join the two circles with straight edges, flaring out from the aperture.
     let small = size <= 32
-    let angle = CGFloat(small ? 43 : 39) * .pi / 180
-    ctx.setLineWidth(0.25)
-    ctx.setStrokeColor(CGColor(gray: 1, alpha: 1))
-    ctx.addArc(center: CGPoint(x: 0.46, y: 0.5), radius: 0.23,
-               startAngle: angle, endAngle: 2 * .pi - angle, clockwise: false)
-    ctx.strokePath()
+    let center = CGPoint(x: 0.49, y: 0.5)
+    let outer = CGFloat(small ? 36 : 33) * .pi / 180
+    let inner = CGFloat(small ? 50 : 43) * .pi / 180
+    ctx.addArc(center: center, radius: 0.4, startAngle: outer, endAngle: 2 * .pi - outer, clockwise: false)
+    ctx.addArc(center: center, radius: 0.15, startAngle: 2 * .pi - inner, endAngle: inner, clockwise: true)
+    ctx.closePath()
+    ctx.setFillColor(CGColor(gray: 1, alpha: 1))
+    ctx.fillPath()
 
     ctx.setLineCap(.round)
-    ctx.setLineWidth(0.082)
-    ctx.setStrokeColor(CGColor(srgbRed: 1, green: 0.38, blue: 0.32, alpha: 1))
-    for (x, amplitude): (CGFloat, CGFloat) in [(0.46, 0.02), (0.675, 0.074), (0.84, 0.028)] {
+    ctx.setLineWidth(0.078)
+    ctx.setStrokeColor(CGColor(srgbRed: 1, green: 0.30, blue: 0.26, alpha: 1))
+    for (x, amplitude): (CGFloat, CGFloat) in [(0.49, 0.025), (0.68, 0.058), (0.85, 0.025)] {
         let center = small ? (floor(x * body.width + inset) + 0.5 - inset) / body.width : x
         ctx.move(to: CGPoint(x: center, y: 0.5 - amplitude))
         ctx.addLine(to: CGPoint(x: center, y: 0.5 + amplitude))
