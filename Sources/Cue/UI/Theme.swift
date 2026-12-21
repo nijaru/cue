@@ -10,9 +10,9 @@ struct CueAppIcon: View {
     // Draw at menu-bar scale rather than reducing the square Dock artwork.
     static let menuBar: NSImage = {
         let mark = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
-            let center = NSPoint(x: 7.4, y: 9)
-            let outerRadius: CGFloat = 7
-            let innerRadius: CGFloat = 2.75
+            let center = NSPoint(x: 7.5, y: 9)
+            let outerRadius: CGFloat = 6.5
+            let innerRadius: CGFloat = 2.5
             let shell = NSBezierPath()
             shell.appendArc(withCenter: center, radius: outerRadius, startAngle: 45, endAngle: 315)
             shell.appendArc(withCenter: center, radius: innerRadius, startAngle: 302, endAngle: 58, clockwise: true)
@@ -22,14 +22,14 @@ struct CueAppIcon: View {
 
             let pulse = NSBezierPath()
             pulse.lineCapStyle = .round
-            let mid = center.x + (innerRadius + outerRadius) / 2
-            let spacing: CGFloat = 3.4
-            for (x, height): (CGFloat, CGFloat) in [(mid - spacing, 1), (mid, 3.9), (mid + spacing, 0.8)] {
+            let spacing = (innerRadius + outerRadius) / 2
+            for (index, height) in [CGFloat(1.4), 4.1, 1.2].enumerated() {
+                let x = center.x + CGFloat(index) * spacing
                 pulse.move(to: NSPoint(x: x, y: 9 - height / 2))
                 pulse.line(to: NSPoint(x: x, y: 9 + height / 2))
             }
             NSColor.black.setStroke()
-            pulse.lineWidth = 1.8
+            pulse.lineWidth = 2
             pulse.stroke()
             return true
         }

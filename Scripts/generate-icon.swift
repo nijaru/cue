@@ -69,13 +69,12 @@ func renderIcon(size: Int) -> CGImage {
     shell.closeSubpath()
 
     let pulse = CGMutablePath()
-    // Center the tallest beat halfway through the ring’s thickness.
-    let mid = center.x + (innerRadius + outerRadius) / 2
-    let spacing: CGFloat = 0.152
+    // Start at the bore center and place the peak on the ring’s centerline.
+    let spacing = (innerRadius + outerRadius) / 2
     let beats: [(CGFloat, CGFloat)] = [
-        (mid - spacing, 0.134), (mid, small ? 0.26 : 0.28), (mid + spacing, 0.12),
+        (center.x, 0.158), (center.x + spacing, small ? 0.275 : 0.295), (center.x + 2 * spacing, 0.144),
     ]
-    let width: CGFloat = 0.083
+    let width: CGFloat = 0.096
     for (x, height) in beats {
         let bar = CGRect(x: x - width / 2, y: 0.5 - height / 2, width: width, height: height)
         pulse.addRoundedRect(in: bar, cornerWidth: width / 2, cornerHeight: width / 2)
