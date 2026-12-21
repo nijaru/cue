@@ -12,6 +12,8 @@ open .build/Cue.app
 
 ## Release builds
 
+For an approved version change, fetch release tags with `git fetch --tags`, then preview `python3 Scripts/version.py --next X.Y.Z`. Add `--write` to update the marketing version and increment the Sparkle build number together. Both must exceed all locally tagged releases. Review and commit the plist before packaging. Version 0.0.1 and build 1 are retired; local test packaging still works without a version change.
+
 Run `sh Scripts/package.sh` on Apple Silicon to build the app and bundled CLI in `.build/dist/`. The script verifies the extracted app and runs the CLI through a symlink. It uses ad hoc signing, not Developer ID signing or notarization. It leaves `.build/Cue.app` untouched.
 
 The **Build macOS release** workflow runs tests and uploads the ZIP and SHA-256 checksum as workflow artifacts. It does not publish a GitHub release. To run the trusted workflow locally with [Arbitre](https://github.com/jdx/arbitre), use `arbitre run release -e workflow_dispatch --in-place --sandbox=off`. SwiftPM needs to create its own sandbox.
@@ -20,7 +22,7 @@ The **Build macOS release** workflow runs tests and uploads the ZIP and SHA-256 
 
 Source builds show **View Releases…** in the menu bar and General settings. Rebuild from source to update them. Packaged builds use Sparkle and show **Check for Updates…** instead. Automatic checks and installation are opt-in. Direct downloads and Homebrew use the same ZIP; the cask should declare `auto_updates true`.
 
-For each new release, increment both `CFBundleVersion` (Sparkle’s build number) and `CFBundleShortVersionString`. After packaging, run `sh Scripts/sign-updates.sh` on the signing Mac. It uses the `com.nijaru.Cue` Sparkle key in Keychain to generate `.build/dist/appcast.xml` and verify both signatures. Keep a secure backup of the signing key. Never commit it or send it to CI.
+After packaging and before tagging, run `sh Scripts/sign-updates.sh` on the signing Mac. It uses the `com.nijaru.Cue` Sparkle key in Keychain to generate `.build/dist/appcast.xml` and verify both signatures. Keep a secure backup of the signing key. Never commit it or send it to CI.
 
 The feed points to the versioned ZIP on GitHub. An approved release must attach the unchanged `appcast.xml` and matching ZIP to the same `v<version>` release. Rebuilding requires signing again. The scripts do not publish anything. Sparkle signatures are separate from Developer ID signing and notarization.
 

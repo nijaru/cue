@@ -7,7 +7,7 @@ stage=$(mktemp -d .build/distribution.XXXXXX)
 trap 'rm -rf "$stage"' EXIT
 CUE_PACKAGE_DIR="$stage" CUE_BUILD_CONFIG=release CUE_SIGN_IDENTITY=- sh Scripts/build-app.sh
 app="$stage/Cue.app"
-version=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")
+version=$(python3 Scripts/version.py --check "$app/Contents/Info.plist")
 archive="Cue-$version-macos-arm64.zip"
 
 # Both direct and cask installs use this bundle. Keep source builds off the release channel.
@@ -37,6 +37,9 @@ ditto -c -k --keepParent --norsrc "$app" "$stage/$archive"
 ditto -x -k "$stage/$archive" "$stage/check"
 check="$stage/check/Cue.app"
 codesign --verify --deep --strict "$check"
+for resource in Signal.svg AppIcon.icns; do
+    cmp "Resources/$resource" "$check/Contents/Resources/$resource"
+done
 ln -s "$PWD/$check/Contents/Helpers/cue" "$stage/check/cue"
 "$stage/check/cue" --help
 mkdir -p .build/dist
