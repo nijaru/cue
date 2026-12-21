@@ -17,6 +17,18 @@ struct CueAppIcon: View {
         return mark
     }()
 
+    static let menuBarWithUpdate: NSImage = {
+        let signal = menuBar
+        let image = NSImage(size: NSSize(width: 22, height: 18), flipped: false) { _ in
+            signal.draw(at: .zero, from: .zero, operation: .sourceOver, fraction: 1)
+            NSColor.black.setFill()
+            NSBezierPath(ovalIn: NSRect(x: 16, y: 13, width: 5, height: 5)).fill()
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }()
+
     static let image = Bundle.main.url(forResource: "AppIcon", withExtension: "icns")
         .flatMap { NSImage(contentsOf: $0) }
 

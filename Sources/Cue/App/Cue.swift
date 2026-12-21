@@ -27,7 +27,7 @@ struct Cue: App {
             if let symbol = setup.dictation.statusSymbol {
                 Image(systemName: symbol).accessibilityLabel("Cue")
             } else {
-                Image(nsImage: CueAppIcon.menuBar).accessibilityLabel("Cue")
+                IdleMenuIcon(updates: setup.updates)
             }
         }
 
@@ -82,12 +82,23 @@ struct Cue: App {
     }
 }
 
+private struct IdleMenuIcon: View {
+    @ObservedObject var updates: Updates
+
+    var body: some View {
+        let available = updates.availableVersion != nil
+        Image(nsImage: available ? CueAppIcon.menuBarWithUpdate : CueAppIcon.menuBar)
+            .accessibilityLabel(available ? "Cue, update available" : "Cue")
+    }
+}
+
 struct UpdateButton: View {
     @ObservedObject var updates: Updates
 
     var body: some View {
         if updates.enabled {
-            Button("Check for Updates…", action: updates.check).disabled(!updates.canCheck)
+            Button(updates.availableVersion == nil ? "Check for Updates…" : "View Update…", action: updates.check)
+                .disabled(!updates.canCheck)
         } else {
             Button("View Releases…") {
                 NSWorkspace.shared.open(URL(string: "https://github.com/nijaru/cue/releases")!)

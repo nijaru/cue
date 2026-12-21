@@ -32,10 +32,22 @@ struct GeneralSettings: View {
 
             Section {
                 if updates.enabled {
-                    UpdateButton(updates: updates)
-                    Toggle("Automatically check for updates", isOn: Binding(
-                        get: { updates.automatic }, set: updates.setAutomatic))
-                    if updates.automatic {
+                    LabeledContent {
+                        UpdateButton(updates: updates)
+                    } label: {
+                        if let version = updates.availableVersion {
+                            Text("Cue \(version) available")
+                        } else if let date = updates.lastCheck {
+                            Text("Last checked \(date.formatted(.relative(presentation: .named)))")
+                        } else {
+                            Text("Not checked yet")
+                        }
+                    }
+                    Picker("Check for updates", selection: Binding(
+                        get: { updates.schedule }, set: updates.setSchedule)) {
+                        ForEach(CheckSchedule.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                    if updates.schedule != .manual {
                         Toggle("Automatically install updates", isOn: Binding(
                             get: { updates.install }, set: updates.setInstall))
                     }

@@ -13,6 +13,28 @@ struct UpdateCheckTests {
         #expect(updates.responds(to: NSSelectorFromString("updater:shouldPostponeRelaunchForUpdate:untilInvokingBlock:")))
     }
 
+    @Test func scheduleRespectsManualChecksAndSparkleIntervals() {
+        #expect(CheckSchedule(automatic: false, interval: 86400) == .manual)
+        #expect(CheckSchedule(automatic: true, interval: 86400) == .daily)
+        #expect(CheckSchedule.manual.interval == nil)
+        for schedule in [CheckSchedule.hourly, .daily, .weekly] {
+            #expect(CheckSchedule(automatic: true, interval: schedule.interval!) == schedule)
+        }
+    }
+
+    @Test func sparkleCanDeliverGentleReminders() {
+        let updates = Updates()
+        #expect(updates.supportsGentleScheduledUpdateReminders)
+        for selector in [
+            "standardUserDriverShouldHandleShowingScheduledUpdate:andInImmediateFocus:",
+            "standardUserDriverWillHandleShowingUpdate:forUpdate:state:",
+            "standardUserDriverWillFinishUpdateSession",
+        ] {
+            #expect(updates.responds(to: NSSelectorFromString(selector)))
+        }
+        #expect(updates.availableVersion == nil)
+    }
+
     @Test func postponeRelaunchDuringDictationOnly() {
         let updates = Updates()
         let live = LiveDictation(insertion: TextInsertion { nil }, record: { _ in [] }, recognize: { _ in "" })

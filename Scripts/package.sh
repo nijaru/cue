@@ -16,7 +16,8 @@ plutil -insert SUFeedURL -string 'https://github.com/nijaru/cue/releases/latest/
 plutil -insert SUPublicEDKey -string 'kc0yCi3znRpXegMPDvjoxYdp0YNwIajuL4vHXus2liw=' "$plist"
 plutil -insert SUVerifyUpdateBeforeExtraction -bool YES "$plist"
 plutil -insert SURequireSignedFeed -bool YES "$plist"
-plutil -insert SUEnableAutomaticChecks -bool NO "$plist"
+plutil -insert SUEnableAutomaticChecks -bool YES "$plist"
+plutil -insert SUScheduledCheckInterval -integer 86400 "$plist"
 plutil -insert SUAllowsAutomaticUpdates -bool YES "$plist"
 
 # Share the app's speech framework with the command-line executable.
