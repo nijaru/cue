@@ -5,6 +5,9 @@ struct GeneralSettings: View {
     @Bindable var presence: AppPresence
     @State private var login = SMAppService.mainApp.status
     @State private var failure: String?
+    @State private var checking = false
+    @State private var update: UpdateCheck?
+    @State private var checkFailed = false
 
     private var version: String? {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
@@ -29,8 +32,27 @@ struct GeneralSettings: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
+                    if version != nil {
+                        Button(checking ? "Checking…" : "Check for Updates") { checking = true }
+                            .disabled(checking)
+                    }
                 }
                 .padding(.vertical, 4)
+            } footer: {
+                if checkFailed {
+                    Text("Couldn’t check for updates. Try again later.")
+                } else if let update {
+                    switch update {
+                    case .current: Text("Cue is up to date.")
+                    case .unpublished: Text("No public release found on GitHub.")
+                    case .available(let version):
+                        VStack(alignment: .leading, spacing: 4) {
+                            Link("View Cue \(version) on GitHub ↗", destination: URL(string: "https://github.com/nijaru/cue/releases/tag/v\(version)")!)
+                            Text("If you installed with Homebrew, use `brew upgrade --cask nijaru/tap/cue` instead.")
+                                .textSelection(.enabled)
+                        }
+                    }
+                }
             }
 
             Section("Presence") {
@@ -69,5 +91,13 @@ struct GeneralSettings: View {
             }
         }
         .formStyle(.grouped)
+        .task(id: checking) {
+            guard checking, let version else { return }
+            update = nil
+            checkFailed = false
+            defer { checking = false }
+            do { update = try await UpdateCheck.latest(installed: version) }
+            catch { checkFailed = !Task.isCancelled }
+        }
     }
 }
