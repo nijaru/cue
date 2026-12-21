@@ -58,10 +58,10 @@ func renderIcon(size: Int) -> CGImage {
 
     // A pipe cross-section with a narrow radial opening.
     let center = CGPoint(x: 0.425, y: 0.5)
-    let angle = CGFloat(32) * .pi / 180
-    let inner = CGFloat(36) * .pi / 180
+    let angle = CGFloat(35) * .pi / 180
+    let inner = CGFloat(30) * .pi / 180
     let outerRadius: CGFloat = 0.323
-    let innerRadius: CGFloat = 0.125
+    let innerRadius: CGFloat = 0.132
     let shell = CGMutablePath()
     shell.addArc(center: center, radius: outerRadius, startAngle: angle, endAngle: 2 * .pi - angle, clockwise: false)
     shell.addArc(center: center, radius: innerRadius, startAngle: 2 * .pi - inner, endAngle: inner, clockwise: true)
@@ -70,9 +70,9 @@ func renderIcon(size: Int) -> CGImage {
     let pulse = CGMutablePath()
     // Tighten the pulse around the ring’s centerline.
     let mid = center.x + (innerRadius + outerRadius) / 2
-    let spacing: CGFloat = 0.166
+    let spacing: CGFloat = 0.195
     let beats: [(CGFloat, CGFloat)] = [
-        (mid - spacing, 0.21), (mid, 0.49), (mid + spacing, 0.19),
+        (mid - spacing, 0.19), (mid, 0.47), (mid + spacing, 0.18),
     ]
     let width: CGFloat = 0.106
     for (x, height) in beats {
