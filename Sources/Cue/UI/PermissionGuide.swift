@@ -31,13 +31,14 @@ final class PermissionGuide {
         })
         let frame = screen.visibleFrame
         let size = view.fittingSize
-        let rect = NSRect(x: frame.minX + 20, y: frame.midY - size.height / 2,
+        let rect = NSRect(x: frame.minX + 24, y: frame.midY - size.height / 2,
                           width: size.width, height: size.height)
         let panel = NSPanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel],
                             backing: .buffered, defer: false)
         panel.contentView = view
         panel.isOpaque = false
         panel.backgroundColor = .clear
+        panel.hasShadow = false
         panel.isMovableByWindowBackground = true
         panel.hidesOnDeactivate = false
         panel.level = .floating
@@ -64,19 +65,27 @@ private struct PermissionCard: View {
     var body: some View {
         VStack(spacing: 12) {
             HStack {
-                Text(permission.rawValue).font(.headline)
+                Text(permission.rawValue)
+                    .font(.headline)
                 Spacer()
                 Button("Close", systemImage: "xmark.circle.fill", action: close)
-                    .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
             }
-            AppDragSource().frame(width: 64, height: 64)
+            AppDragSource()
+                .frame(width: 68, height: 68)
+                .shadow(color: .black.opacity(0.18), radius: 6, y: 3)
             Text("Drag Cue into the list, then turn it on.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .padding(18)
+        .frame(width: 224)
+        .floatingCardSurface(cornerRadius: 18)
         .padding(16)
-        .frame(width: 212)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
     }
 }
 

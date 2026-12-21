@@ -1,0 +1,60 @@
+import AppKit
+import Observation
+
+enum Placement: String {
+    case menuBar, both, dock
+
+    var inMenuBar: Bool {
+        get { self != .dock }
+        set { if newValue != inMenuBar { self = newValue ? .both : .dock } }
+    }
+
+    var alwaysInDock: Bool {
+        get { self != .menuBar }
+        set { if newValue != alwaysInDock { self = newValue ? .both : .menuBar } }
+    }
+
+    func showsDock(hasWindows: Bool) -> Bool { self != .menuBar || hasWindows }
+}
+
+@MainActor
+@Observable
+final class AppPresence: NSObject, NSApplicationDelegate {
+    enum Window { case settings, transcript }
+
+    @ObservationIgnored private var windows: Set<Window> = []
+    @ObservationIgnored var reopen: (() -> Void)?
+
+    var placement = Placement(rawValue: UserDefaults.standard.string(forKey: "placement") ?? "") ?? .menuBar {
+        didSet {
+            UserDefaults.standard.set(placement.rawValue, forKey: "placement")
+            updateDock()
+        }
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) { updateDock() }
+
+    // Dismissing the dictation pill can close the last window. The shortcut
+    // and menu bar must keep working until the user explicitly quits.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if windows.isEmpty { reopen?() }
+        return true
+    }
+
+    func show(_ window: Window) {
+        windows.insert(window)
+        updateDock()
+    }
+
+    func close(_ window: Window) {
+        windows.remove(window)
+        updateDock()
+    }
+
+    private func updateDock() {
+        let policy: NSApplication.ActivationPolicy = placement.showsDock(hasWindows: !windows.isEmpty) ? .regular : .accessory
+        if NSApp.activationPolicy() != policy { NSApp.setActivationPolicy(policy) }
+    }
+}

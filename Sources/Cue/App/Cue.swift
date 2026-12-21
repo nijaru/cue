@@ -1,21 +1,25 @@
+import AVFoundation
+import CueCore
 import SwiftUI
 
 @main
 struct Cue: App {
     @NSApplicationDelegateAdaptor(AppPresence.self) private var presence
     @Environment(\.openSettings) private var openSettings
-    @StateObject private var setup = Setup()
+    @State private var setup = Setup()
     @State private var selection: AudioFileSelection?
 
     var body: some Scene {
         MenuBarExtra("Cue", systemImage: setup.dictation.symbol, isInserted: Binding(
-            get: { presence.placement.inMenuBar }, set: { presence.placement.inMenuBar = $0 }
+            get: { presence.placement.inMenuBar },
+            set: { presence.placement.inMenuBar = $0 }
         )) {
             CueMenu(setup: setup, selection: $selection)
             Divider()
             SettingsLink().keyboardShortcut(",")
             Button("Quit Cue") { NSApplication.shared.terminate(nil) }.keyboardShortcut("q")
         }
+
         Window("Transcript", id: "transcript") {
             ZStack {
                 if let selection {
@@ -30,12 +34,13 @@ struct Cue: App {
                 setup.refresh()
             }
         }
-        .defaultSize(width: 520, height: 340)
+        .defaultSize(width: 540, height: 360)
         .commandsRemoved()
         .defaultLaunchBehavior(.suppressed)
         .restorationBehavior(.disabled)
+
         Settings {
-            SetupSettings(setup: setup, presence: presence)
+            SettingsView(setup: setup, presence: presence)
                 .onAppear {
                     presence.show(.settings)
                     NSApp.activate()
@@ -55,17 +60,29 @@ struct Cue: App {
 }
 
 private struct CueMenu: View {
-    @ObservedObject var setup: Setup
+    let setup: Setup
     @Binding var selection: AudioFileSelection?
     var appMenu = false
     @Environment(\.openSettings) private var openSettings
+    @AppStorage("microphoneUID") private var microphoneUID = ""
+
+    private var installedModels: [SpeechModel] {
+        setup.models.filter(\.installed)
+    }
+
+    private var startLabel: String {
+        if setup.status.shortcutActive, let label = setup.binding?.label {
+            return "Start Dictation (\(label))"
+        }
+        return "Start Dictation"
+    }
 
     var body: some View {
         let dictation = setup.dictation
         switch dictation.session.phase {
         case .idle:
             if setup.status.canRecord {
-                Button("Start Dictation") { dictation.send(.toggle) }
+                Button(startLabel) { dictation.send(.toggle) }
             } else {
                 Button("Set Up Dictation…") {
                     setup.page = setup.status.microphone ? .models : .dictation
@@ -84,7 +101,9 @@ private struct CueMenu: View {
         case .processing:
             Button("Cancel Transcription") { dictation.send(.cancel) }
         }
+
         FileTranscriptionButton(selection: $selection)
+
         if let last = dictation.last {
             Divider()
             Button("Copy Last") {
@@ -94,6 +113,52 @@ private struct CueMenu: View {
             if !appMenu {
                 Button("Paste Last") { dictation.pasteLast() }
                     .disabled(!setup.status.accessibility || dictation.session.phase != .idle)
+            }
+        }
+
+        if !appMenu && (installedModels.count > 1 || setup.status.microphone) {
+            Divider()
+            if installedModels.count > 1 {
+                Menu("Model: \(setup.status.model.name)") {
+                    ForEach(installedModels, id: \.rawValue) { model in
+                        Button {
+                            setup.selectModel(model)
+                        } label: {
+                            if model == setup.status.model {
+                                Label(model.name, systemImage: "checkmark")
+                            } else {
+                                Text(model.name)
+                            }
+                        }
+                        .disabled(setup.modelOperation.task != nil || dictation.session.phase != .idle)
+                    }
+                }
+            }
+            if setup.status.microphone {
+                let devices = Microphone.devices()
+                Menu("Microphone") {
+                    Button {
+                        microphoneUID = ""
+                    } label: {
+                        if microphoneUID.isEmpty {
+                            Label("Automatic", systemImage: "checkmark")
+                        } else {
+                            Text("Automatic")
+                        }
+                    }
+                    if !devices.isEmpty { Divider() }
+                    ForEach(devices, id: \.uniqueID) { device in
+                        Button {
+                            microphoneUID = device.uniqueID
+                        } label: {
+                            if microphoneUID == device.uniqueID {
+                                Label(device.localizedName, systemImage: "checkmark")
+                            } else {
+                                Text(device.localizedName)
+                            }
+                        }
+                    }
+                }
             }
         }
     }

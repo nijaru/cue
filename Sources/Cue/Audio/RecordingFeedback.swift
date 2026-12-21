@@ -1,46 +1,6 @@
 import AudioToolbox
 import CoreAudio
-import SwiftUI
-
-struct FeedbackSettings: View {
-    @AppStorage("recordingOutput") private var mode = RecordingFeedback.Mode.unchanged
-    @AppStorage("recordingDimLevel") private var level = 0.2
-    @AppStorage("readySoundEnabled") private var startSound = RecordingFeedback.Preferences.saved().startSound
-
-    var body: some View {
-        Toggle("Lower volume", isOn: Binding(
-            get: { mode != .unchanged },
-            set: { mode = $0 ? (level == 0 ? .mute : .dim) : .unchanged }
-        ))
-        .help("Reduce system volume while recording.")
-        if mode != .unchanged {
-            LabeledContent("Lower to") {
-                HStack(spacing: 8) {
-                    Button("Mute", systemImage: "speaker.slash.fill") {
-                        mode = .mute
-                        level = 0
-                    }
-                    .labelStyle(.iconOnly).buttonStyle(.plain).help("Mute")
-                    Slider(value: Binding(
-                        get: { mode == .mute ? 0 : level },
-                        set: {
-                            level = ($0 * 10).rounded() / 10
-                            mode = level == 0 ? .mute : .dim
-                        }
-                    ), in: 0...1, step: 0.1)
-                    .accessibilityLabel("Volume while recording")
-                    Text(mode == .mute ? "Mute" : level.formatted(.percent.precision(.fractionLength(0))))
-                        .monospacedDigit().foregroundStyle(.secondary).frame(width: 42, alignment: .trailing)
-                }
-            }
-        }
-        Toggle("Start sound", isOn: $startSound)
-            .help("Play a sound when the microphone is ready.")
-            .onChange(of: startSound) {
-                if startSound { ReadySound.play() }
-            }
-    }
-}
+import Foundation
 
 @MainActor
 final class RecordingFeedback {
@@ -52,10 +12,7 @@ final class RecordingFeedback {
         var startSound = true
 
         static func saved(_ defaults: UserDefaults = .standard) -> Self {
-            let sound = defaults.object(forKey: "readySoundEnabled") as? Bool
-                ?? defaults.string(forKey: "startSound").map { $0 != "None" }
-                ?? (defaults.object(forKey: "recordingSounds") as? Bool)
-                ?? true
+            let sound = defaults.object(forKey: "readySoundEnabled") as? Bool ?? true
             let level = defaults.double(forKey: "recordingDimLevel")
             return Self(mode: Mode(rawValue: defaults.string(forKey: "recordingOutput") ?? "") ?? .unchanged,
                         level: level > 0 && level <= 1 ? level : 0.2,

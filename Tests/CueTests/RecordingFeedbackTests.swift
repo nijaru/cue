@@ -55,22 +55,16 @@ struct RecordingFeedbackTests {
         #expect(f.opened.isEmpty)
     }
 
-    @Test func startSoundRespectsPreviousChoices() throws {
+    @Test func startSoundDefaultsOnAndPreservesExplicitOff() throws {
         let suite = UUID().uuidString
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         func enabled() -> Bool { RecordingFeedback.Preferences.saved(defaults).startSound }
         #expect(enabled())
-        defaults.set(false, forKey: "recordingSounds")
-        #expect(!enabled())
-        defaults.set("Wood", forKey: "startSound")
-        #expect(enabled())
-        defaults.set("None", forKey: "startSound")
+        defaults.set(false, forKey: "readySoundEnabled")
         #expect(!enabled())
         defaults.set(true, forKey: "readySoundEnabled")
         #expect(enabled())
-        defaults.set(false, forKey: "readySoundEnabled")
-        #expect(!enabled())
     }
 
     @Test func shortReadyNoteDecodesWithoutPlayback() throws {
