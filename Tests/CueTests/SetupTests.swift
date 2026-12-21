@@ -1,3 +1,4 @@
+import CoreGraphics
 import Testing
 @testable import Cue
 
@@ -48,6 +49,21 @@ import Testing
     #expect(!status.shouldTryShortcut)
     status.shortcutEnabled = false
     #expect(status.canRecord)
+}
+
+@Test func permissionCardStaysBesideSettingsOnItsDisplay() {
+    let screen = CGRect(x: -1440, y: 32, width: 1440, height: 900)
+    let size = CGSize(width: 256, height: 210)
+    let window = CGRect(x: -1100, y: 120, width: 720, height: 660)
+    let right = PermissionGuide.placement(size: size, window: window, screen: screen)
+    #expect(right.minX == window.maxX + 4)
+    #expect(right.midY == window.midY)
+    let moved = window.offsetBy(dx: 320, dy: 0)
+    let left = PermissionGuide.placement(size: size, window: moved, screen: screen)
+    #expect(left.maxX == moved.minX - 4)
+    #expect(screen.contains(left))
+    let narrow = PermissionGuide.placement(size: size, window: screen, screen: screen)
+    #expect(narrow.minX == screen.minX)
 }
 
 @Test func dockPresenceFollowsWindowsInMenuBarMode() {

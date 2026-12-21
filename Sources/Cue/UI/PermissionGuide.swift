@@ -4,6 +4,7 @@ import SwiftUI
 @MainActor
 final class PermissionGuide {
     private var panel: NSPanel?
+    private var positioning: Task<Void, Never>?
 
     func open() {
         guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"),
@@ -12,14 +13,60 @@ final class PermissionGuide {
     }
 
     func show() {
-        guard panel == nil, let screen = NSScreen.main else { return }
+        guard panel == nil, positioning == nil else { return }
+        // System Settings may still be launching or animating onto another display.
+        positioning = Task { [weak self] in
+            defer { if !Task.isCancelled { self?.positioning = nil } }
+            for _ in 0..<15 {
+                guard !Task.isCancelled else { return }
+                if let window = Self.settingsWindow() {
+                    self?.present(beside: window)
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            if !Task.isCancelled { self?.present(beside: nil) }
+        }
+    }
+
+    private static func settingsWindow() -> CGRect? {
+        guard let pid = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.systempreferences")
+            .first(where: \.isActive)?.processIdentifier,
+              let top = NSScreen.screens.first?.frame.maxY,
+              let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+                as? [[String: Any]] else { return nil }
+        // Only window geometry is needed, not screen contents or Accessibility access.
+        for window in windows where window[kCGWindowOwnerPID as String] as? pid_t == pid {
+            guard window[kCGWindowLayer as String] as? Int == 0,
+                  let bounds = window[kCGWindowBounds as String] as? NSDictionary,
+                  var rect = CGRect(dictionaryRepresentation: bounds),
+                  rect.width > 400, rect.height > 300 else { continue }
+            rect.origin.y = top - rect.maxY
+            return rect
+        }
+        return nil
+    }
+
+    nonisolated static func placement(size: CGSize, window: CGRect, screen: CGRect) -> CGRect {
+        let right = window.maxX + 4
+        let left = window.minX - size.width - 4
+        // On a narrow display overlap the sidebar rather than the permission list.
+        let x = right + size.width <= screen.maxX ? right : max(screen.minX, left)
+        let y = min(max(screen.minY, window.midY - size.height / 2), screen.maxY - size.height)
+        return CGRect(origin: CGPoint(x: x, y: y), size: size)
+    }
+
+    private func present(beside window: CGRect?) {
+        let target = window.flatMap { rect in
+            NSScreen.screens.first { $0.frame.contains(CGPoint(x: rect.midX, y: rect.midY)) }
+        }
+        guard let screen = target ?? NSScreen.main else { return }
         let view = NSHostingView(rootView: PermissionCard { [weak self] in
             self?.dismiss()
         })
         let frame = screen.visibleFrame
-        let size = view.fittingSize
-        let rect = NSRect(x: frame.minX + 24, y: frame.midY - size.height / 2,
-                          width: size.width, height: size.height)
+        let anchor = window ?? frame.insetBy(dx: frame.width * 0.24, dy: 0)
+        let rect = Self.placement(size: view.fittingSize, window: anchor, screen: frame)
         let panel = NSPanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel],
                             backing: .buffered, defer: false)
         panel.contentView = view
@@ -39,6 +86,8 @@ final class PermissionGuide {
     }
 
     func dismiss() {
+        positioning?.cancel()
+        positioning = nil
         panel?.orderOut(nil)
         panel = nil
     }
