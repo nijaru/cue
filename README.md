@@ -27,11 +27,13 @@ It doesn't open the microphone, monitor input, or interact with other apps.
 
 ## Live dictation
 
-Install Nano first (see File transcription). Choose **Allow Microphone…**
-in Cue’s menu, then **Start Dictation**. Wait for the stop icon before
-speaking. Choose **Stop Dictation** and wait for processing to finish.
-Choose **Enable Text Insertion…** to grant Accessibility access for
-automatic insertion. Cue replaces the current selection in the original
+Open **Finish Setup…** from the menu bar to allow microphone access
+and install Nano if needed. Allow Accessibility for automatic insertion.
+You can still dictate and use Copy Last without it.
+
+Choose **Start Dictation**. Wait for the floating level meter before speaking.
+Choose **Stop Dictation** and wait for processing to finish.
+Cue replaces the current selection in the original
 editor only if it's still focused and supports direct text replacement.
 It skips secure fields and doesn't send keystrokes or press Return.
 
@@ -40,15 +42,17 @@ Accessibility, not the clipboard. For unsupported editors, including some
 terminals, use **Copy Last** and paste manually. The last successful
 dictation stays in memory until replaced or the app quits.
 
-Cue requests the default input unless it’s Bluetooth, then prefers a
-built-in microphone or another non-Bluetooth input. It won't start if
-only Bluetooth inputs are available. Check the microphone indicator
+Automatic uses the default input unless it’s Bluetooth, then prefers a
+built-in microphone or another non-Bluetooth input. Select a specific
+microphone in Settings to override this, including Bluetooth. Cue won't
+silently substitute another device if it disconnects. Check the microphone indicator
 turns off on stop or discard, including during transcription.
 
 ## Manual shortcut check
 
-Choose **Enable Shortcut** from the waveform menu. Allow Input Monitoring
-if prompted, then quit and reopen Cue and enable the shortcut again. The
+Allow Input Monitoring in Settings. Once authorized and ready to record,
+Cue activates the shortcut on launch. Turn off **Right ⌘** in Settings
+for menu-only dictation. Reopen Cue if macOS requires a restart. The
 listen-only event tap doesn't store keystrokes or suppress input. Builds are
 ad hoc signed by default; set `CUE_SIGN_IDENTITY` to an Apple Development
 identity for repeat builds. Permissions may reset when ad hoc builds change.
@@ -93,5 +97,6 @@ requires the app, microphone, or Input Monitoring. Text goes to stdout;
 diagnostics go to stderr. Failures exit nonzero.
 
 CueCore decodes up to one hour of audio into memory and uses FluidAudio's
-multi-window Core ML recognizer in English clean mode. This is recognition,
-not a separate cleanup model.
+multi-window Core ML recognizer in English. The CLI and app default to
+Clean. Choose Verbatim in Settings to keep fillers and repetitions in
+app transcripts. Both modes use Nano, not a separate cleanup model.

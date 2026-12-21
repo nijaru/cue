@@ -5,7 +5,17 @@ import Synchronization
 
 /// One stop signal per take. Ending the stream wakes the recorder on stop,
 /// interruption or task cancellation, even if the device emits no more buffers.
-struct Recording: Sendable {
+final class Recording: Sendable {
+    let samples = Mutex<[Float]>([])
+
+    init(ready: @escaping @MainActor @Sendable () -> Void) { self.ready = ready }
+
+    var level: Double {
+        samples.withLock { samples in
+            let peak = samples.suffix(1600).reduce(Float.zero) { max($0, abs($1)) }
+            return min(1, sqrt(Double(peak)))
+        }
+    }
     let end = AsyncThrowingStream<Void, Error>.makeStream()
     let ready: @MainActor @Sendable () -> Void
 
@@ -14,11 +24,12 @@ struct Recording: Sendable {
 }
 
 enum CaptureError: LocalizedError {
-    case permission, noDevice, interrupted, noSamples, limit
+    case permission, noDevice, disconnected, interrupted, noSamples, limit
 
     var errorDescription: String? {
         switch self {
         case .permission: "Allow microphone access in System Settings → Privacy & Security."
+        case .disconnected: "Selected microphone unavailable. Choose another in Settings."
         case .noDevice: "No non-Bluetooth microphone available."
         case .interrupted: "Microphone capture interrupted."
         case .noSamples: "No audio captured."
@@ -47,19 +58,34 @@ actor Microphone {
         ]
     }
 
+    static func devices() -> [AVCaptureDevice] {
+        AVCaptureDevice.DiscoverySession(
+            deviceTypes: [.microphone, .external], mediaType: .audio, position: .unspecified
+        ).devices.filter { $0.isConnected && !$0.isSuspended }
+    }
+
+    static func selectedIndex(in devices: [AVCaptureDevice], uid: String) throws -> Int {
+        if !uid.isEmpty {
+            guard let index = devices.firstIndex(where: { $0.uniqueID == uid }) else {
+                throw CaptureError.disconnected
+            }
+            return index
+        }
+        let preferred = AVCaptureDevice.default(for: .audio)?.uniqueID
+        guard let index = automaticInput(devices.map(\.transportType),
+            preferred: devices.firstIndex { $0.uniqueID == preferred }) else { throw CaptureError.noDevice }
+        return index
+    }
+
     func record(_ take: Recording) async throws -> [Float] {
         try Task.checkCancellation()
         try Transcription.requireModel()
         guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else {
             throw CaptureError.permission
         }
-        let devices = AVCaptureDevice.DiscoverySession(
-            deviceTypes: [.microphone, .external], mediaType: .audio, position: .unspecified
-        ).devices.filter { $0.isConnected && !$0.isSuspended }
-        let preferred = AVCaptureDevice.default(for: .audio)?.uniqueID
-        guard let index = Self.automaticInput(devices.map(\.transportType),
-            preferred: devices.firstIndex { $0.uniqueID == preferred }) else { throw CaptureError.noDevice }
-        let device = devices[index]
+        let devices = Self.devices()
+        let uid = UserDefaults.standard.string(forKey: "microphoneUID") ?? ""
+        let device = devices[try Self.selectedIndex(in: devices, uid: uid)]
         let input = try AVCaptureDeviceInput(device: device)
         let session = AVCaptureSession()
         let output = AVCaptureAudioDataOutput()
@@ -81,26 +107,26 @@ actor Microphone {
             observers.forEach(center.removeObserver)
             if session.isRunning { session.stopRunning() }
             output.setSampleBufferDelegate(nil, queue: nil)
+            withExtendedLifetime(sink) {}
         }
         try Task.checkCancellation()
         session.startRunning()
         guard session.isRunning else { throw CaptureError.interrupted }
         let startup = Task {
             try await Task.sleep(for: .seconds(3))
-            if sink.samples.withLock({ $0.isEmpty }) { take.interrupt() }
+            if take.samples.withLock({ $0.isEmpty }) { take.interrupt() }
         }
         defer { startup.cancel() }
         for try await _ in take.end.stream {}
         try Task.checkCancellation()
         session.stopRunning()
-        let samples = queue.sync { sink.samples.withLock { $0 } }
+        let samples = queue.sync { take.samples.withLock { $0 } }
         guard !samples.isEmpty else { throw CaptureError.noSamples }
         return samples
     }
 }
 
 final class SampleSink: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate, Sendable {
-    let samples = Mutex<[Float]>([])
     let take: Recording
 
     init(take: Recording) { self.take = take }
@@ -116,7 +142,7 @@ final class SampleSink: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate, 
               format.mSampleRate == 16_000, format.mChannelsPerFrame == 1,
               format.mBytesPerFrame == 4, format.mFormatFlags & kAudioFormatFlagIsFloat != 0,
               let block = buffer.dataBuffer else { take.interrupt(); return }
-        samples.withLock { samples in
+        take.samples.withLock { samples in
             guard samples.count + count <= 3600 * 16_000 else {
                 take.end.continuation.finish(throwing: CaptureError.limit)
                 return

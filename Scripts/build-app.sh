@@ -4,7 +4,10 @@ cd "$(dirname "$0")/.."
 swift build --product CueApp
 app=.build/Cue.app
 mkdir -p "$app/Contents/MacOS"
-cp "$(swift build --show-bin-path)/CueApp" "$app/Contents/MacOS/Cue"
+# Don't overwrite executable pages still mapped by a running build.
+binary="$app/Contents/MacOS/Cue"
+cp "$(swift build --show-bin-path)/CueApp" "$binary.new"
+mv -f "$binary.new" "$binary"
 cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0">

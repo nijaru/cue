@@ -15,10 +15,9 @@ extension Shortcut.Input {
 }
 
 @MainActor
-final class ShortcutMonitor: NSObject, ObservableObject {
+final class ShortcutMonitor: NSObject {
     private let dictation: LiveDictation
-    @Published private(set) var enabled = false
-    @Published private(set) var unavailable = false
+    var enabled: Bool { tap != nil }
     private var tap: CFMachPort?
     private var timer: Timer?
     private var missingRelease = false
@@ -42,19 +41,20 @@ final class ShortcutMonitor: NSObject, ObservableObject {
         timer = nil
     }
 
-    func toggle() {
-        reset()
+    func setEnabled(_ requested: Bool) {
+        guard requested != enabled else { return }
         if let tap {
+            reset()
             CFMachPortInvalidate(tap)
             self.tap = nil
-            enabled = false
             return
         }
+        guard dictation.session.phase == .idle else { return }
+        reset()
         let types: [CGEventType] = [.flagsChanged, .keyDown, .leftMouseDown, .rightMouseDown,
                                     .otherMouseDown, .scrollWheel]
         let mask = types.reduce(CGEventMask(0)) { $0 | (1 << $1.rawValue) }
-        guard CGPreflightListenEventAccess() || CGRequestListenEventAccess(),
-              let port = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .tailAppendEventTap,
+        guard let port = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .tailAppendEventTap,
                   options: .listenOnly, eventsOfInterest: mask, callback: { _, type, event, context in
                       MainActor.assumeIsolated {
                           Unmanaged<ShortcutMonitor>.fromOpaque(context!).takeUnretainedValue()
@@ -62,11 +62,9 @@ final class ShortcutMonitor: NSObject, ObservableObject {
                       }
                       return Unmanaged.passUnretained(event)
                   }, userInfo: Unmanaged.passUnretained(self).toOpaque())
-        else { unavailable = true; return }
+        else { return }
         tap = port
         CFRunLoopAddSource(CFRunLoopGetMain(), CFMachPortCreateRunLoopSource(nil, port, 0), .commonModes)
-        unavailable = false
-        enabled = true
     }
 
     private func handle(_ type: CGEventType, _ event: CGEvent) {

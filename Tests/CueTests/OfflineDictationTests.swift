@@ -24,7 +24,7 @@ func offlineDictation() async throws {
     let sink = SampleSink(take: Recording {})
     while let buffer = output.copyNextSampleBuffer() { sink.append(buffer) }
     try #require(reader.status == .completed)
-    let samples = sink.samples.withLock { $0 }
+    let samples = sink.take.samples.withLock { $0 }
     try #require(!samples.isEmpty)
 
     var edits: [String] = []

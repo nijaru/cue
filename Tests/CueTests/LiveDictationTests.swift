@@ -5,6 +5,15 @@ import Testing
 @Suite(.timeLimit(.minutes(1)))
 @MainActor
 struct LiveDictationTests {
+    @Test func meterReflectsOnlyRecentAudio() {
+        let take = Recording {}
+        #expect(take.level == 0)
+        take.samples.withLock { $0.append(-0.25) }
+        #expect(take.level == 0.5)
+        take.samples.withLock { $0.append(contentsOf: repeatElement(0, count: 1600)) }
+        #expect(take.level == 0)
+    }
+
     @Test func automaticInputAvoidsHeadsets() {
         let bluetooth = Int32(kAudioDeviceTransportTypeBluetooth)
         let le = Int32(kAudioDeviceTransportTypeBluetoothLE)

@@ -7,7 +7,9 @@ final class LiveDictation {
     let session = DictationSession()
     private(set) var last: String?
     private(set) var message: String?
-    private(set) var ready = false
+    private(set) var startedAt: Date?
+    var ready: Bool { startedAt != nil }
+    var level: Double { take?.level ?? 0 }
     @ObservationIgnored private(set) var work: Task<Void, Never>?
     @ObservationIgnored private var take: Recording?
     private let insertion: TextInsertion
@@ -51,7 +53,7 @@ final class LiveDictation {
             message = nil
             let take = Recording { [weak self] in
                 guard self?.session.phase == .recording(id) else { return }
-                self?.ready = true
+                self?.startedAt = Date()
             }
             self.take = take
             let target = insertion.focused()
@@ -65,7 +67,7 @@ final class LiveDictation {
             }
             take?.stop()
             take = nil
-            ready = false
+            startedAt = nil
         }
     }
 
@@ -74,7 +76,7 @@ final class LiveDictation {
         work = nil
         take?.stop()
         take = nil
-        ready = false
+        startedAt = nil
     }
 
     private func run(_ take: Recording, id: UUID, target: TextInsertion.Editor?) async {
