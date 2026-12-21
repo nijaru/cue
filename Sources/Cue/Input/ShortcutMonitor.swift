@@ -5,7 +5,7 @@ import Carbon.HIToolbox
 final class ShortcutMonitor: NSObject {
     private let dictation: LiveDictation
     private var binding: ShortcutBinding? = .standard
-    private var filtering = false
+    private(set) var filtering = false
     private var claimed = Set<Int>()
     var enabled: Bool {
         guard let tap else { return false }

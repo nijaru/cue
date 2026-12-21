@@ -1,6 +1,19 @@
 import Testing
 @testable import Cue
 
+@Test func listenOnlyShortcutDoesNotImplyControlKeyCapture() {
+    var status = SetupStatus(microphone: true, accessibility: true, inputMonitoring: true,
+                             shortcutActive: true, modelInstalled: true)
+    #expect(status.controlsUnavailable)
+    status.shortcutEnabled = false // Menu-started dictation still needs controls.
+    #expect(status.controlsUnavailable)
+    status.controlsActive = true
+    #expect(!status.controlsUnavailable)
+    status.controlsActive = false
+    status.accessibility = false // The permission row already explains this case.
+    #expect(!status.controlsUnavailable)
+}
+
 @Test func firstLaunchOffersSetupOnlyForMissingRequirements() {
     var status = SetupStatus()
     #expect(status.shouldOfferSetup(hasLaunched: false))

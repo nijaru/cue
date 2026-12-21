@@ -9,10 +9,12 @@ struct SetupStatus: Equatable {
     var accessibility = false
     var inputMonitoring = false
     var shortcutActive = false
+    var controlsActive = false
     var modelInstalled = false
     var model = SpeechModel.nano
     var shortcutEnabled = true
 
+    var controlsUnavailable: Bool { canRecord && accessibility && !controlsActive }
     var needsPermissions: Bool { !microphone || !accessibility || needsInputMonitoring }
     var canRecord: Bool { microphone && modelInstalled }
 
@@ -196,6 +198,7 @@ final class Setup: NSObject {
             monitor.setEnabled(controls || next.shouldTryShortcut, filtering: controls)
         }
         next.shortcutActive = monitor.enabled
+        next.controlsActive = next.shortcutActive && monitor.filtering
         dictation.automaticInsertion = next.accessibility
             && (UserDefaults.standard.object(forKey: "automaticInsertion") as? Bool ?? true)
         if next.modelInstalled && (!status.modelInstalled || status.model != model) {

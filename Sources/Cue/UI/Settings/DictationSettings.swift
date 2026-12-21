@@ -29,7 +29,7 @@ struct DictationSettings: View {
                         permissionRow("Microphone", purpose: "Record dictation", action: requestMicrophone)
                     }
                     if !setup.status.accessibility {
-                        permissionRow("Accessibility", purpose: "Insert text automatically") {
+                        permissionRow("Accessibility", purpose: "Insert text and handle Return and Escape") {
                             guide.open(.accessibility)
                         }
                     }
@@ -48,13 +48,17 @@ struct DictationSettings: View {
             Section("Shortcut") {
                 ShortcutRecorder(setup: setup)
 
-                if setup.binding != nil {
-                    if setup.status.shouldTryShortcut && !setup.status.shortcutActive && !setup.status.needsInputMonitoring {
-                        Label("Reopen Cue to activate the shortcut.", systemImage: "arrow.clockwise")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                    }
+                if setup.status.controlsUnavailable && !setup.editingShortcut {
+                    Label("Return and Escape go to the active app. Use the waveform controls or reopen Cue.", systemImage: "exclamationmark.triangle")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                } else if setup.status.shouldTryShortcut && !setup.status.shortcutActive && !setup.status.needsInputMonitoring {
+                    Label("Reopen Cue to activate the shortcut.", systemImage: "arrow.clockwise")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
 
+                if setup.binding != nil {
                     Picker("Activation", selection: $activation) {
                         ForEach(Activation.allCases, id: \.self) { mode in
                             Text(mode.rawValue).tag(mode)
