@@ -26,20 +26,26 @@ struct GeneralSettings: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    UpdateButton(updates: updates)
                 }
                 .padding(.vertical, 4)
+            }
+
+            Section("Updates") {
                 if updates.enabled {
+                    UpdateButton(updates: updates)
                     Toggle("Automatically check for updates", isOn: Binding(
                         get: { updates.automatic }, set: updates.setAutomatic))
                     if updates.automatic {
                         Toggle("Automatically install updates", isOn: Binding(
                             get: { updates.install }, set: updates.setInstall))
                     }
-                }
-            } footer: {
-                if !updates.enabled {
-                    Text("Built from source. Rebuild Cue to update it.")
+                } else {
+                    LabeledContent {
+                        UpdateButton(updates: updates).controlSize(.small)
+                    } label: {
+                        Text("Source build")
+                        Text("Rebuild to update. Automatic updates require a packaged release.")
+                    }
                 }
             }
 

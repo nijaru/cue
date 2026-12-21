@@ -67,3 +67,5 @@ for file in Frameworks Resources/Licenses Info.plist Resources/AppIcon.icns _Cod
     mv -f "$app/Contents/$file" "$target"
 done
 codesign --verify --deep --strict .build/Cue.app
+# In-place replacements leave the bundle timestamp stale for macOS icon services.
+touch .build/Cue.app

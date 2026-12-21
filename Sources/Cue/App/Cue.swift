@@ -83,7 +83,9 @@ struct UpdateButton: View {
         if updates.enabled {
             Button("Check for Updates…", action: updates.check).disabled(!updates.canCheck)
         } else {
-            Link("View Releases…", destination: URL(string: "https://github.com/nijaru/cue/releases")!)
+            Button("View Updates on GitHub…") {
+                NSWorkspace.shared.open(URL(string: "https://github.com/nijaru/cue/releases")!)
+            }
         }
     }
 }
