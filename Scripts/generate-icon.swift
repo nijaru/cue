@@ -56,45 +56,37 @@ func renderIcon(size: Int) -> CGImage {
     ctx.translateBy(x: inset, y: inset)
     ctx.scaleBy(x: body.width, y: body.height)
 
+    // A pipe cross-section with a narrow radial opening.
     let small = size <= 32
-    let center = CGPoint(x: 0.46, y: 0.5)
-    let angle = CGFloat(small ? 47 : 43) * .pi / 180
-    let tip = CGPoint(x: center.x + 0.358 * cos(angle), y: 0.5 + 0.358 * sin(angle))
-    ctx.addArc(center: center, radius: 0.358, startAngle: angle, endAngle: 2 * .pi - angle, clockwise: false)
-    ctx.addCurve(to: CGPoint(x: 0.46, y: 0.313), control1: CGPoint(x: 0.62, y: 0.31), control2: CGPoint(x: 0.55, y: 0.313))
-    ctx.addArc(center: CGPoint(x: 0.46, y: 0.5), radius: 0.187, startAngle: -.pi / 2, endAngle: -.pi * 1.5, clockwise: true)
-    ctx.addCurve(to: tip, control1: CGPoint(x: 0.55, y: 0.687), control2: CGPoint(x: 0.62, y: 0.69))
-    ctx.closePath()
-    ctx.saveGState()
-    ctx.clip()
-    // Cut a concentric echo through the shell, tapering to the perimeter.
-    // At favicon scale leave it solid rather than drawing a subpixel gap.
-    if !small {
-        let echo = CGMutablePath()
-        echo.addRect(CGRect(x: 0, y: 0, width: 1, height: 1))
-        echo.addEllipse(in: CGRect(x: 0.169, y: 0.129, width: 0.742, height: 0.742))
-        echo.addEllipse(in: CGRect(x: 0.211, y: 0.171, width: 0.658, height: 0.658))
-        ctx.addPath(echo)
-        ctx.clip(using: .evenOdd)
+    let center = CGPoint(x: 0.425, y: 0.5)
+    let angle = CGFloat(small ? 40 : 36) * .pi / 180
+    let inner = CGFloat(46) * .pi / 180
+    let shell = CGMutablePath()
+    shell.addArc(center: center, radius: 0.323, startAngle: angle, endAngle: 2 * .pi - angle, clockwise: false)
+    shell.addArc(center: center, radius: 0.125, startAngle: 2 * .pi - inner, endAngle: inner, clockwise: true)
+    shell.closeSubpath()
+    // A dark keyline separates the foreground pulse from the cut edges.
+    let pulse = CGMutablePath()
+    let beats: [(CGFloat, CGFloat)] = [(0.559, 0.15), (0.706, 0.345), (0.853, 0.127)]
+    let width: CGFloat = 0.083
+    for (x, height) in beats {
+        let bar = CGRect(x: x - width / 2, y: 0.5 - height / 2, width: width, height: height)
+        pulse.addRoundedRect(in: bar, cornerWidth: width / 2, cornerHeight: width / 2)
     }
-    shade([CGColor(gray: 1, alpha: 1), CGColor(gray: 0.98, alpha: 1), CGColor(gray: 0.78, alpha: 1)],
+    ctx.saveGState()
+    ctx.addPath(shell)
+    ctx.clip()
+    ctx.addRect(CGRect(x: 0, y: 0, width: 1, height: 1))
+    ctx.addPath(pulse.copy(strokingWithWidth: small ? 0.06 : 0.046, lineCap: .round, lineJoin: .round, miterLimit: 1))
+    ctx.clip(using: .evenOdd)
+    shade([CGColor(gray: 1, alpha: 1), CGColor(gray: 0.98, alpha: 1), CGColor(gray: 0.82, alpha: 1)],
           from: CGPoint(x: 0.38, y: 0.74), to: CGPoint(x: 0.605, y: 0.095))
     ctx.restoreGState()
 
-    // Lean the pulse forward, keeping the last beat upright.
-    for (x, height): (CGFloat, CGFloat) in [(0.431, 0.127), (0.616, 0.207), (0.801, 0.10)] {
-        let width: CGFloat = 0.084
-        ctx.saveGState()
-        let lean: CGFloat = height < 0.11 || small ? 0 : 0.20
-        ctx.translateBy(x: x, y: 0.5)
-        ctx.concatenate(CGAffineTransform(a: 1, b: 0, c: lean, d: 1, tx: 0, ty: 0))
-        let bar = CGRect(x: -width / 2, y: -height / 2, width: width, height: height)
-        ctx.addPath(CGPath(roundedRect: bar, cornerWidth: width / 2, cornerHeight: width / 2, transform: nil))
-        ctx.clip()
-        shade([CGColor(srgbRed: 1, green: 0.43, blue: 0.31, alpha: 1), CGColor(srgbRed: 1, green: 0.16, blue: 0.19, alpha: 1)],
-              from: CGPoint(x: 0, y: bar.maxY), to: CGPoint(x: 0, y: bar.minY))
-        ctx.restoreGState()
-    }
+    ctx.addPath(pulse)
+    ctx.clip()
+    shade([CGColor(srgbRed: 1, green: 0.43, blue: 0.31, alpha: 1), CGColor(srgbRed: 1, green: 0.16, blue: 0.19, alpha: 1)],
+          from: CGPoint(x: 0, y: 0.66), to: CGPoint(x: 0, y: 0.34))
     ctx.restoreGState()
 
     return ctx.makeImage()!

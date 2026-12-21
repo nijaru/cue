@@ -10,26 +10,29 @@ struct CueAppIcon: View {
     // Draw at menu-bar scale rather than reducing the square Dock artwork.
     static let menuBar: NSImage = {
         let mark = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
-            let path = NSBezierPath()
-            NSColor.black.setStroke()
-            let center = NSPoint(x: 8, y: 9)
-            path.appendArc(withCenter: center, radius: 7.6, startAngle: 45, endAngle: 315)
-            path.curve(to: NSPoint(x: 8, y: 5), controlPoint1: NSPoint(x: 11, y: 5),
-                       controlPoint2: NSPoint(x: 10, y: 5))
-            path.appendArc(withCenter: center, radius: 4, startAngle: 270, endAngle: 90, clockwise: true)
-            path.curve(to: NSPoint(x: 13.37, y: 14.37), controlPoint1: NSPoint(x: 10, y: 13),
-                       controlPoint2: NSPoint(x: 11, y: 13))
-            path.close()
+            let center = NSPoint(x: 7.4, y: 9)
+            let shell = NSBezierPath()
+            shell.appendArc(withCenter: center, radius: 7, startAngle: 40, endAngle: 320)
+            shell.appendArc(withCenter: center, radius: 2.75, startAngle: 314, endAngle: 46, clockwise: true)
+            shell.close()
             NSColor.black.setFill()
-            path.fill()
-            path.removeAllPoints()
-            path.lineWidth = 1.7
-            path.lineCapStyle = .round
-            for (x, height): (CGFloat, CGFloat) in [(7.5, 1.2), (11.5, 2.8), (15.5, 0.6)] {
-                path.move(to: NSPoint(x: x, y: 9 - height / 2))
-                path.line(to: NSPoint(x: x, y: 9 + height / 2))
+            shell.fill()
+
+            let pulse = NSBezierPath()
+            pulse.lineCapStyle = .round
+            for (x, height): (CGFloat, CGFloat) in [(10, 1.6), (13.3, 5.7), (16.6, 1)] {
+                pulse.move(to: NSPoint(x: x, y: 9 - height / 2))
+                pulse.line(to: NSPoint(x: x, y: 9 + height / 2))
             }
-            path.stroke()
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            context.saveGState()
+            context.setBlendMode(.clear)
+            pulse.lineWidth = 4
+            pulse.stroke()
+            context.restoreGState()
+            NSColor.black.setStroke()
+            pulse.lineWidth = 1.8
+            pulse.stroke()
             return true
         }
         mark.isTemplate = true
