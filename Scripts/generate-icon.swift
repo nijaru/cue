@@ -59,15 +59,15 @@ func renderIcon(size: Int) -> CGImage {
     // A pipe cross-section with a narrow radial opening.
     let small = size <= 32
     let center = CGPoint(x: 0.425, y: 0.5)
-    let angle = CGFloat(small ? 40 : 36) * .pi / 180
-    let inner = CGFloat(46) * .pi / 180
+    let angle = CGFloat(small ? 45 : 41) * .pi / 180
+    let inner = CGFloat(small ? 58 : 53) * .pi / 180
     let shell = CGMutablePath()
     shell.addArc(center: center, radius: 0.323, startAngle: angle, endAngle: 2 * .pi - angle, clockwise: false)
     shell.addArc(center: center, radius: 0.125, startAngle: 2 * .pi - inner, endAngle: inner, clockwise: true)
     shell.closeSubpath()
-    // A dark keyline separates the foreground pulse from the cut edges.
+
     let pulse = CGMutablePath()
-    let beats: [(CGFloat, CGFloat)] = [(0.495, 0.15), (0.642, 0.345), (0.789, 0.127)]
+    let beats: [(CGFloat, CGFloat)] = [(0.532, 0.134), (0.684, small ? 0.275 : 0.305), (0.836, 0.12)]
     let width: CGFloat = 0.083
     for (x, height) in beats {
         let bar = CGRect(x: x - width / 2, y: 0.5 - height / 2, width: width, height: height)
@@ -76,9 +76,6 @@ func renderIcon(size: Int) -> CGImage {
     ctx.saveGState()
     ctx.addPath(shell)
     ctx.clip()
-    ctx.addRect(CGRect(x: 0, y: 0, width: 1, height: 1))
-    ctx.addPath(pulse.copy(strokingWithWidth: small ? 0.06 : 0.046, lineCap: .round, lineJoin: .round, miterLimit: 1))
-    ctx.clip(using: .evenOdd)
     shade([CGColor(gray: 1, alpha: 1), CGColor(gray: 0.98, alpha: 1), CGColor(gray: 0.82, alpha: 1)],
           from: CGPoint(x: 0.38, y: 0.74), to: CGPoint(x: 0.605, y: 0.095))
     ctx.restoreGState()

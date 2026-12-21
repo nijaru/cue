@@ -12,24 +12,18 @@ struct CueAppIcon: View {
         let mark = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
             let center = NSPoint(x: 7.4, y: 9)
             let shell = NSBezierPath()
-            shell.appendArc(withCenter: center, radius: 7, startAngle: 40, endAngle: 320)
-            shell.appendArc(withCenter: center, radius: 2.75, startAngle: 314, endAngle: 46, clockwise: true)
+            shell.appendArc(withCenter: center, radius: 7, startAngle: 45, endAngle: 315)
+            shell.appendArc(withCenter: center, radius: 2.75, startAngle: 302, endAngle: 58, clockwise: true)
             shell.close()
             NSColor.black.setFill()
             shell.fill()
 
             let pulse = NSBezierPath()
             pulse.lineCapStyle = .round
-            for (x, height): (CGFloat, CGFloat) in [(8.7, 1.6), (12.1, 5.7), (15.5, 1)] {
+            for (x, height): (CGFloat, CGFloat) in [(9.5, 1), (12.9, 4.2), (16.3, 0.8)] {
                 pulse.move(to: NSPoint(x: x, y: 9 - height / 2))
                 pulse.line(to: NSPoint(x: x, y: 9 + height / 2))
             }
-            guard let context = NSGraphicsContext.current?.cgContext else { return false }
-            context.saveGState()
-            context.setBlendMode(.clear)
-            pulse.lineWidth = 4
-            pulse.stroke()
-            context.restoreGState()
             NSColor.black.setStroke()
             pulse.lineWidth = 1.8
             pulse.stroke()
