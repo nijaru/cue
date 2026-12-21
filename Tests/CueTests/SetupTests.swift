@@ -1,4 +1,4 @@
-import CoreGraphics
+import AppKit
 import Testing
 @testable import Cue
 
@@ -49,6 +49,26 @@ import Testing
     #expect(!status.shouldTryShortcut)
     status.shortcutEnabled = false
     #expect(status.canRecord)
+}
+
+@MainActor @Test func permissionIconOwnsTheDragInsteadOfThePanel() throws {
+    _ = NSApplication.shared
+    let panel = PermissionGuide.makePanel {}
+    #expect(!panel.isMovable)
+    #expect(!panel.isMovableByWindowBackground)
+    let content = try #require(panel.contentView)
+    content.layoutSubtreeIfNeeded()
+    func findIcon(_ view: NSView) -> PermissionDragIcon? {
+        if let icon = view as? PermissionDragIcon { return icon }
+        for child in view.subviews {
+            if let icon = findIcon(child) { return icon }
+        }
+        return nil
+    }
+    let icon = try #require(findIcon(content))
+    #expect(!icon.mouseDownCanMoveWindow)
+    let center = NSPoint(x: icon.bounds.midX, y: icon.bounds.midY)
+    #expect(content.hitTest(icon.convert(center, to: content.superview)) === icon)
 }
 
 @Test func permissionCardStaysBesideSettingsOnItsDisplay() {

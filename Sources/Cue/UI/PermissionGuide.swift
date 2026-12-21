@@ -61,24 +61,28 @@ final class PermissionGuide {
             NSScreen.screens.first { $0.frame.contains(CGPoint(x: rect.midX, y: rect.midY)) }
         }
         guard let screen = target ?? NSScreen.main else { return }
-        let view = NSHostingView(rootView: PermissionCard { [weak self] in
-            self?.dismiss()
-        })
         let frame = screen.visibleFrame
         let anchor = window ?? frame.insetBy(dx: frame.width * 0.24, dy: 0)
-        let rect = Self.placement(size: view.fittingSize, window: anchor, screen: frame)
+        let panel = Self.makePanel { [weak self] in self?.dismiss() }
+        panel.setFrame(Self.placement(size: panel.frame.size, window: anchor, screen: frame), display: false)
+        panel.orderFrontRegardless()
+        self.panel = panel
+    }
+
+    static func makePanel(close: @escaping () -> Void) -> NSPanel {
+        let view = NSHostingView(rootView: PermissionCard(close: close))
+        let rect = NSRect(origin: .zero, size: view.fittingSize)
         let panel = NSPanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel],
                             backing: .buffered, defer: false)
         panel.contentView = view
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
-        panel.isMovableByWindowBackground = true
+        panel.isMovable = false
         panel.hidesOnDeactivate = false
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-        panel.orderFrontRegardless()
-        self.panel = panel
+        return panel
     }
 
     func refresh(_ status: SetupStatus) {
@@ -109,7 +113,6 @@ private struct PermissionCard: View {
             }
             AppDragSource()
                 .frame(width: 68, height: 68)
-                .shadow(color: .black.opacity(0.18), radius: 6, y: 3)
             Text("Turn on Cue. If it’s missing, drag this icon into the list.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -124,11 +127,12 @@ private struct PermissionCard: View {
 }
 
 private struct AppDragSource: NSViewRepresentable {
-    func makeNSView(context: Context) -> AppIcon { AppIcon() }
-    func updateNSView(_ view: AppIcon, context: Context) {}
+    func makeNSView(context: Context) -> PermissionDragIcon { PermissionDragIcon() }
+    func updateNSView(_ view: PermissionDragIcon, context: Context) {}
 }
 
-private final class AppIcon: NSImageView, NSDraggingSource {
+final class PermissionDragIcon: NSImageView, NSDraggingSource {
+    private var press: NSEvent?
     private let bundle = Bundle.main.bundleURL
 
     init() {
@@ -144,10 +148,22 @@ private final class AppIcon: NSImageView, NSDraggingSource {
     override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
 
     override func mouseDown(with event: NSEvent) {
+        press = event
+    }
+
+    override func mouseUp(with event: NSEvent) { press = nil }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let press else { return }
+        let start = press.locationInWindow
+        let point = event.locationInWindow
+        guard hypot(point.x - start.x, point.y - start.y) >= 3 else { return }
+        self.press = nil
+
         // System Settings expects a file URL, not a SwiftUI image or a promised copy.
         let item = NSDraggingItem(pasteboardWriter: bundle as NSURL)
         item.setDraggingFrame(bounds, contents: image)
-        beginDraggingSession(with: [item], event: event, source: self)
+        beginDraggingSession(with: [item], event: press, source: self)
     }
 
     func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
