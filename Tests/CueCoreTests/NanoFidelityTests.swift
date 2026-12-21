@@ -1,0 +1,49 @@
+import Foundation
+import Testing
+@testable import CueCore
+
+/// Exercises the live PCM path with installed Nano, without opening an audio device.
+@Test(.timeLimit(.minutes(2)), .enabled(if: ProcessInfo.processInfo.environment["CUE_TEST_NANO"] == "1"))
+func nanoPreservesInstructionsAcrossPauses() async throws {
+    func speak(_ phrase: String) throws -> [Float] {
+        let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID()).aiff")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let speech = Process()
+        speech.executableURL = URL(fileURLWithPath: "/usr/bin/say")
+        speech.arguments = ["-v", "Samantha", "-r", "145", "-o", url.path, phrase]
+        try speech.run()
+        speech.waitUntilExit()
+        try #require(speech.terminationStatus == 0)
+        return try Transcription.decode(url)
+    }
+
+    func words(_ samples: [Float]) async throws -> [Substring] {
+        let text = try await Transcription.transcribe(samples: samples, model: .nano)
+        return text.lowercased().split { !$0.isLetter && !$0.isNumber }
+    }
+
+    // Reproducible noise above the near-silence gate, not a recording of a room.
+    var seed: UInt32 = 423
+    let noise: [Float] = (0..<64_000).map { _ in
+        seed = seed &* 1_664_525 &+ 1_013_904_223
+        return Float(Int32(bitPattern: seed)) / Float(Int32.max) * 0.005
+    }
+    let phrase = try speak("Do not restart the server. Check the logs first.")
+    let expected = "do not restart the server check the logs first".split(separator: " ")
+    #expect(try await words(noise).isEmpty)
+    #expect(try await words(noise + phrase) == expected)
+    let quiet = phrase.map { $0 * 0.015 }
+    #expect(try await words(quiet + noise + phrase) == expected + expected)
+    let pause = Array(repeating: noise, count: 9).flatMap { $0 }
+    #expect(try await words(phrase + pause + phrase) == expected + expected)
+
+    // Nearly identical steps previously collapsed at overlapping window boundaries.
+    let steps = (1...10).map {
+        "Step \($0). Check the server logs before changing the configuration on the production server."
+    }
+    let sequence = try speak(steps.joined(separator: " ") + " Do not deploy the changes.")
+    try #require(sequence.count > 35 * 16_000)
+    let result = try await words(sequence)
+    #expect(result.compactMap { Int($0) } == Array(1...10))
+    #expect(result.suffix(5) == ["do", "not", "deploy", "the", "changes"])
+}
