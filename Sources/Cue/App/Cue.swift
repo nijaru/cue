@@ -27,7 +27,7 @@ struct Cue: App {
         Window("Transcript", id: "transcript") {
             ZStack {
                 if let selection {
-                    FileTranscript(file: selection.url)
+                    FileTranscript(file: selection.url, job: selection.job)
                         .id(selection.id)
                 }
             }

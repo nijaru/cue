@@ -58,7 +58,8 @@ swift build --product cue
 .build/debug/cue models import /path/to/model-folder
 .build/debug/cue models remove <id>
 .build/debug/cue transcribe recording.m4a > transcript.txt
-.build/debug/cue transcribe --language en recording.m4a  # Nano only; defaults to auto
+.build/debug/cue transcribe --model nano --language en recording.m4a
+# Overrides apply to this file only. Defaults: selected model, automatic language.
 ```
 
 Text goes to stdout, diagnostics to stderr, and failures exit nonzero.

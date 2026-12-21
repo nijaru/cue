@@ -2,8 +2,10 @@ import CueCore
 import SwiftUI
 import UniformTypeIdentifiers
 
+@MainActor
 struct AudioFileSelection: Identifiable {
     let id = UUID()
+    let job = FileJob()
     let url: URL
 }
 
@@ -29,48 +31,40 @@ struct FileTranscriptionButton: View {
 struct FileTranscript: View {
     let file: URL
     @Environment(\.dismissWindow) private var dismissWindow
-    @State private var model = SpeechModel.selected
-    @State private var phase = Phase.transcribing
-    @State private var progress = 0.0
+    let job: FileJob
+    private var model: SpeechModel { job.model }
     @State private var copied = false
     @State private var copyFailed = false
 
-    private enum Phase {
-        case needsModel, downloading, transcribing, result(String), failed(String)
-    }
-
     var body: some View {
         Group {
-            switch phase {
+            switch job.phase {
             case .needsModel:
                 ContentUnavailableView {
                     Label("Model Not Installed", systemImage: "square.stack.3d.up")
                 } description: {
                     Text("\(model.name) (\(model.size)) is required to transcribe this file.")
                 } actions: {
-                    Button("Download & Transcribe") { phase = .downloading }
+                    Button("Download & Transcribe") { job.start(.download) }
                         .buttonStyle(.borderedProminent)
                 }
 
-            case .downloading:
+            case .running(.download):
                 VStack(spacing: 10) {
-                    ProgressView(value: progress)
+                    ProgressView(value: job.progress)
                         .frame(width: 200)
-                    Text("Downloading \(model.name)… \(progress, format: .percent)")
+                    Text("Downloading \(model.name)… \(job.progress, format: .percent)")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
                 .task {
-                    await run {
-                        progress = 0
-                        try await model.install { fraction in
-                            Task { @MainActor in progress = max(progress, min(1, fraction)) }
-                        }
-                        return .transcribing
+                    await job.run(.download) { report in
+                        try await model.install(progress: report)
+                        return .running(.transcribe)
                     }
                 }
 
-            case .transcribing:
+            case .running(.transcribe):
                 VStack(spacing: 10) {
                     ProgressView()
                     Text("Transcribing…")
@@ -78,8 +72,8 @@ struct FileTranscript: View {
                         .foregroundStyle(.secondary)
                 }
                 .task {
-                    await run {
-                        let text = try await Transcription.transcribe(file: file, model: model, language: model.dictationLanguage)
+                    await job.run(.transcribe) { _ in
+                        let text = try await Transcription.transcribe(file: file, model: model, language: job.language)
                         return .result(text.trimmingCharacters(in: .whitespacesAndNewlines))
                     }
                 }
@@ -102,14 +96,14 @@ struct FileTranscript: View {
                     }
                 }
 
-            case .failed(let message):
+            case .failed(let message, let retry):
                 ContentUnavailableView {
                     Label("Transcription Failed", systemImage: "exclamationmark.triangle")
                 } description: {
                     Text(verbatim: message)
                         .textSelection(.enabled)
                 } actions: {
-                    Button("Try Again") { phase = .transcribing }
+                    Button("Try Again") { job.start(retry) }
                         .buttonStyle(.borderedProminent)
                 }
             }
@@ -119,9 +113,12 @@ struct FileTranscript: View {
         .navigationSubtitle(model.name)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                switch phase {
-                case .downloading, .transcribing:
-                    Button("Cancel") { dismissWindow() }
+                switch job.phase {
+                case .running:
+                    Button("Cancel") {
+                        job.cancel()
+                        dismissWindow()
+                    }
                         .keyboardShortcut(.cancelAction)
                 case .result(let text) where !text.isEmpty:
                     Button {
@@ -151,17 +148,5 @@ struct FileTranscript: View {
             try? await Task.sleep(for: .seconds(1.8))
             if !Task.isCancelled { copied = false }
         }
-    }
-
-    private func run(_ operation: () async throws -> Phase) async {
-        let next: Phase
-        do {
-            next = try await operation()
-        } catch CueError.missingModel {
-            next = model.imported ? .failed("Import this model again in Settings → Models.") : .needsModel
-        } catch {
-            next = .failed(error.localizedDescription)
-        }
-        if !Task.isCancelled { phase = next }
     }
 }
