@@ -26,7 +26,7 @@ Return and Escape work without modifiers. With Input Monitoring alone, those key
 
 In **Settings → Dictation**, change the shortcut or choose Tap, Hold, or Both. In Hold mode, release the shortcut to finish.
 
-## Where the text goes
+## Text insertion
 
 Cue inserts the transcript into the editor where you started. It can replace a selection or use the editor’s Paste command. Turn off **Insert at Cursor** to copy instead. If insertion doesn’t work, use **Copy Last** or **Paste Last** from the menu bar.
 
