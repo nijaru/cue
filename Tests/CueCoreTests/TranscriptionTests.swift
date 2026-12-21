@@ -21,7 +21,7 @@ import Testing
     }
 }
 
-@Test func resamplesMultiWindowFile() throws {
+@Test func resamplesMultiWindowFile() async throws {
     let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID()).wav")
     defer { try? FileManager.default.removeItem(at: url) }
     let format = AVAudioFormat(standardFormatWithSampleRate: 8000, channels: 2)!
@@ -38,17 +38,16 @@ import Testing
         let output = try AVAudioFile(forWriting: url, settings: settings)
         for _ in 0..<45 { try output.write(from: buffer) }
     }
-    let samples = try Transcription.decode(url)
+    let samples = try await Transcription.decode(url)
     #expect(abs(samples.count - 45 * 16000) < 128)
     #expect(samples.suffix(16000).contains { abs($0) > 0.5 })
 }
 
-@Test func rejectsBadFiles() throws {
+@Test func rejectsBadFiles() async throws {
     let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     try Data("not audio".utf8).write(to: url)
     defer { try? FileManager.default.removeItem(at: url) }
-    #expect(throws: CueError.invalidAudio) { try Transcription.decode(url) }
+    await #expect(throws: CueError.invalidAudio) { try await Transcription.decode(url) }
     #expect(!SpeechModel.nano.matches(url))
-    let file = ModelFile("test", 9, String(repeating: "0", count: 64))
-    #expect(throws: CueError.invalidDownload("test")) { try file.verify(url) }
+    #expect(throws: CueError.invalidDownload(SpeechModel.nano.filename)) { try SpeechModel.nano.verify(url) }
 }

@@ -13,7 +13,7 @@ struct CueCLI {
             Usage: cue transcribe [--model <id>] [--language <auto|code>] <audio-file>
                    cue models list
                    cue models install <nano|ultra|full>
-                   cue models import <folder>
+                   cue models import <model.gguf>
                    cue models select <id>
                    cue models remove <id>
             """
@@ -25,7 +25,7 @@ struct CueCLI {
                     print("\(model == selected ? "*" : " ") \(model.rawValue)\t\(model.name) · \(model.role) · \(model.size) · \(state)")
                 }
             } else if args.count == 3, args[0] == "models", args[1] == "import" {
-                let model = try await SpeechModel.importModel(from: URL(fileURLWithPath: args[2], isDirectory: true))
+                let model = try await SpeechModel.importModel(from: URL(fileURLWithPath: args[2]))
                 diagnostic("Imported \(model.name) (\(model.rawValue)).")
             } else if args.count == 3, args[0] == "models", args[1] == "install",
                       let model = SpeechModel.available.first(where: { !$0.imported && $0.rawValue == args[2] }) {

@@ -10,8 +10,17 @@ func nanoPreservesInstructionsAcrossPauses() async throws {
 
 @Test(.timeLimit(.minutes(4)), .enabled(if: ProcessInfo.processInfo.environment["CUE_TEST_FULL"] == "1"))
 func fullPreservesInstructionsAcrossPauses() async throws {
+    try await checkFidelity(.full)
+}
+
+@Test(.timeLimit(.minutes(4)), .enabled(if: ProcessInfo.processInfo.environment["CUE_TEST_ULTRA"] == "1"))
+func ultraPreservesInstructionsAcrossPauses() async throws {
+    try await checkFidelity(.ultra)
+}
+
+private func checkFidelity(_ model: SpeechModel) async throws {
     do {
-        try await checkFidelity(.full)
+        try await exercise(model)
     } catch {
         await Transcription.releaseModels()
         throw error
@@ -19,8 +28,8 @@ func fullPreservesInstructionsAcrossPauses() async throws {
     await Transcription.releaseModels()
 }
 
-private func checkFidelity(_ model: SpeechModel) async throws {
-    func speak(_ phrase: String, voice: String = "Samantha") throws -> [Float] {
+private func exercise(_ model: SpeechModel) async throws {
+    func speak(_ phrase: String, voice: String = "Samantha") async throws -> [Float] {
         let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID()).aiff")
         defer { try? FileManager.default.removeItem(at: url) }
         let speech = Process()
@@ -29,7 +38,7 @@ private func checkFidelity(_ model: SpeechModel) async throws {
         try speech.run()
         speech.waitUntilExit()
         try #require(speech.terminationStatus == 0)
-        return try Transcription.decode(url)
+        return try await Transcription.decode(url)
     }
 
     func words(_ samples: [Float]) async throws -> [Substring] {
@@ -43,7 +52,7 @@ private func checkFidelity(_ model: SpeechModel) async throws {
         seed = seed &* 1_664_525 &+ 1_013_904_223
         return Float(Int32(bitPattern: seed)) / Float(Int32.max) * 0.005
     }
-    let phrase = try speak("Do not restart the server. Check the logs first.")
+    let phrase = try await speak("Do not restart the server. Check the logs first.")
     let expected = "do not restart the server check the logs first".split(separator: " ")
     #expect(try await words(noise).isEmpty)
     #expect(try await words(noise + phrase) == expected)
@@ -54,8 +63,8 @@ private func checkFidelity(_ model: SpeechModel) async throws {
 
     // Request language changes must not require reloading the resident recognizer.
     if ProcessInfo.processInfo.environment["CUE_TEST_FRENCH"] == "1" {
-        let french = try speak("Ne redémarre pas le serveur. Vérifie les journaux avant de continuer.", voice: "Thomas")
-        for code: String? in ["fr", nil] {
+        let french = try await speak("Ne redémarre pas le serveur. Vérifie les journaux avant de continuer.", voice: "Thomas")
+        for code: String? in model.languageCodes.isEmpty ? [nil] : ["fr", nil] {
             let text = try await Transcription.transcribe(samples: french, model: model, language: code)
             #expect(text.lowercased().contains("ne redémarre pas le serveur"))
         }
@@ -65,7 +74,7 @@ private func checkFidelity(_ model: SpeechModel) async throws {
     let steps = (1...10).map {
         "Step \($0). Check the server logs before changing the configuration on the production server."
     }
-    let sequence = try speak(steps.joined(separator: " ") + " Do not deploy the changes.")
+    let sequence = try await speak(steps.joined(separator: " ") + " Do not deploy the changes.")
     try #require(sequence.count > 35 * 16_000)
     let result = try await words(sequence)
     #expect(result.compactMap { Int($0) } == Array(1...10))

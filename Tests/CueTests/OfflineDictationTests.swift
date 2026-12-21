@@ -63,4 +63,5 @@ func offlineDictation() async throws {
     let result = try #require(live.last)
     #expect(result.lowercased().contains("do not restart"))
     #expect(edits == [result])
+    await Transcription.releaseModels()
 }

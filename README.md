@@ -47,15 +47,17 @@ For Accessibility or Input Monitoring, click **Allow…**, drag the Cue icon fro
 
 Built-in models (shared between the app and CLI under `~/Library/Application Support/Cue/Models/`):
 
-| Model | ID | Download | Runtime |
-| --- | --- | ---: | --- |
-| [Cohere Transcribe 2 Nano](https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml) · Balanced (default) | `nano` | 454 MB | Core ML |
-| [Parakeet Ultra](https://huggingface.co/FluidInference/parakeet-ultra-coreml) · Fast | `ultra` | 632 MB | Core ML |
-| [Cohere Transcribe 2](https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf) · Quality | `full` | 1.4 GB | transcribe.cpp Q4_K_M |
+All three use [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) with Q4_K_M GGUF weights.
+
+| Model | ID | Download |
+| --- | --- | ---: |
+| [Cohere Transcribe 2 Nano](https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf) · Balanced (default) | `nano` | 335 MB |
+| [Parakeet Ultra](https://huggingface.co/handy-computer/parakeet-ultra-gguf) · Fast | `ultra` | 486 MB |
+| [Cohere Transcribe 2](https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf) · Quality | `full` | 1.4 GB |
 
 All three detect language automatically. Both Cohere models also support an explicit language in **Settings → Dictation**. The first load may take longer while the system prepares the model.
 
-You can also import local FluidAudio-compatible Core ML exports with supported component layouts via **Settings → Models** (button or folder drop) or the CLI. Cue validates and copies imported models without modifying your source folder.
+Choose or drop a compatible GGUF speech model in **Settings → Models**, or import it with the CLI. Cue tests offline transcription before adding the file. Identical files share one entry. Removing a model deletes only Cue’s copy.
 
 ## CLI
 
@@ -64,7 +66,7 @@ swift build --product cue
 .build/debug/cue models list
 .build/debug/cue models install nano    # or ultra, full
 .build/debug/cue models select nano
-.build/debug/cue models import /path/to/model-folder
+.build/debug/cue models import /path/to/model.gguf
 .build/debug/cue models remove <id>
 .build/debug/cue transcribe recording.m4a > transcript.txt
 .build/debug/cue transcribe --model nano --language en recording.m4a
@@ -75,4 +77,4 @@ Text goes to stdout, diagnostics to stderr, and failures exit nonzero. Keep `CTr
 
 ## License
 
-Cue is [MIT licensed](LICENSE). [FluidAudio](https://github.com/FluidInference/FluidAudio) and [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) retain their own licenses. Model weights are downloaded separately and subject to the terms on their model cards.
+Cue is [MIT licensed](LICENSE). The app includes license notices for transcribe.cpp and its dependencies. Model weights are downloaded separately and subject to the terms on their model cards.

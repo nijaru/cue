@@ -1,5 +1,6 @@
 import CueCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 // Transfers outlive the Settings window, including progress, cancellation and errors.
 @MainActor @Observable
@@ -52,7 +53,7 @@ struct ModelSettings: View {
                                 .controlSize(.small)
                         }
                     } else {
-                        Button("Import…", action: chooseFolder)
+                        Button("Import…", action: chooseFile)
                             .disabled(busy)
                     }
                 }
@@ -71,14 +72,14 @@ struct ModelSettings: View {
                     Label(failure, systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.secondary, .orange)
                 } else {
-                    Text("Choose or drop any FluidAudio Core ML model folder.")
+                    Text("Choose or drop a compatible GGUF speech model.")
                 }
             }
         }
         .formStyle(.grouped)
         .dropDestination(for: URL.self) { urls, _ in
-            guard !busy, urls.count == 1, let folder = urls.first, folder.isFileURL else { return false }
-            importFolder(folder)
+            guard !busy, urls.count == 1, let file = urls.first, file.isFileURL else { return false }
+            importFile(file)
             return true
         } isTargeted: { targeted in
             dropTargeted = targeted && !busy
@@ -95,7 +96,7 @@ struct ModelSettings: View {
             }
         } message: { model in
             Text(model.imported
-                 ? "Only Cue’s copy will be deleted. Your original folder won’t change."
+                 ? "Only Cue’s copy will be deleted. Your original file won’t change."
                  : "You can download this model again.")
         }
     }
@@ -156,20 +157,19 @@ struct ModelSettings: View {
         }
     }
 
-    private func chooseFolder() {
+    private func chooseFile() {
         let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
+        panel.allowedContentTypes = [UTType(filenameExtension: "gguf") ?? .data]
         panel.title = "Import Model"
-        panel.message = "Choose a FluidAudio-compatible Core ML speech model folder. Cue verifies it and keeps its own copy."
+        panel.message = "Cue verifies the GGUF file and keeps its own copy."
         panel.prompt = "Import"
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
-            importFolder(url)
+            importFile(url)
         }
     }
 
-    private func importFolder(_ url: URL) {
+    private func importFile(_ url: URL) {
         operation.run(nil, setup: setup) {
             let imported = try await SpeechModel.importModel(from: url)
             setup.needsRepair.remove(imported)

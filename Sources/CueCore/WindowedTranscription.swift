@@ -1,9 +1,7 @@
-import FluidAudio
 import Foundation
 
 extension Transcription {
-    /// Paraformer and SenseVoice clamp feature frames instead of reporting overflow.
-    /// Keep each call below their fixed windows and leave headroom for dense speech.
+    /// Decode long speech in disjoint windows without overlap-based text merging.
     static func windowed(_ samples: [Float], decode: ([Float]) async throws -> String) async throws -> String {
         let second = 16_000
         let limit = 15 * second
@@ -29,7 +27,7 @@ extension Transcription {
             }
             let slice = samples[start..<end]
             start = end
-            if CoherePipeline.isEffectivelySilent(slice) { continue }
+            if silent(slice) { continue }
             let part = try await decode(Array(slice)).trimmingCharacters(in: .whitespacesAndNewlines)
             guard !part.isEmpty else { continue }
             if !text.isEmpty, part.prefix(1).firstMatch(of: /[\p{Han}\p{Hiragana}\p{Katakana}\p{P}]/) == nil {

@@ -1,5 +1,6 @@
 import AVFoundation
 import CoreAudio
+import CueCore
 import Synchronization
 
 /// One stop signal per take. Ending the stream wakes the recorder on stop,
@@ -55,12 +56,7 @@ actor Microphone {
             ?? available.first
     }
 
-    static var audioSettings: [String: Any] {
-        [
-            AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16_000, AVNumberOfChannelsKey: 1,
-            AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsBigEndianKey: false,
-        ]
-    }
+    static var audioSettings: [String: Any] { Transcription.pcmSettings }
 
     static func devices() -> [AVCaptureDevice] {
         AVCaptureDevice.DiscoverySession(
@@ -142,22 +138,13 @@ final class SampleSink: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate, 
 
     func append(_ buffer: CMSampleBuffer) {
         let count = buffer.numSamples
-        guard count > 0, let format = buffer.formatDescription?.audioStreamBasicDescription,
-              format.mSampleRate == 16_000, format.mChannelsPerFrame == 1,
-              format.mBytesPerFrame == 4, format.mFormatFlags & kAudioFormatFlagIsFloat != 0,
-              let block = buffer.dataBuffer else { take.interrupt(); return }
         take.samples.withLock { samples in
             guard samples.count + count <= 3600 * 16_000 else {
                 take.end.continuation.finish(throwing: CaptureError.limit)
                 return
             }
             let start = samples.count
-            samples.append(contentsOf: repeatElement(0, count: count))
-            let status = samples.withUnsafeMutableBytes { bytes in
-                CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: count * 4,
-                                           destination: bytes.baseAddress!.advanced(by: start * 4))
-            }
-            guard status == noErr else { take.interrupt(); return }
+            guard Transcription.append(buffer, to: &samples) else { take.interrupt(); return }
             if start == 0 { Task { @MainActor [take] in take.ready() } }
         }
     }

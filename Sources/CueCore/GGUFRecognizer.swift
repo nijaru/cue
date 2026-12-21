@@ -3,12 +3,7 @@ import Foundation
 
 /// One transcribe.cpp session owns the model and the result buffer. Copy each
 /// result before another request can replace it, including after cancellation.
-actor CohereFull {
-    static let revision = "c5ee570b152bafdede71a08da15a10526d889209"
-    static let base = URL(string: "https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf/resolve/\(revision)/")!
-    static let file = ModelFile("cohere-transcribe-2.0-Q4_K_M.gguf", 1_404_711_296,
-                                "27ce7f9d9a69bf00353e8d69a17a4a79f070fad993a3e836ab76514589da8890")
-
+actor GGUFRecognizer {
     private final class Session {
         let handle: OpaquePointer
 
@@ -29,14 +24,26 @@ actor CohereFull {
     }()
     private let session: Session
 
-    private init(directory: URL) throws {
+    private let supportsClean: Bool
+
+    private init(file: URL) throws {
         try Self.check(Self.initialize)
-        session = try Session(file: directory.appending(path: Self.file.path))
+        let session = try Session(file: file)
+        self.session = session
+        supportsClean = transcribe_model_supports(transcribe_get_model(session.handle), TRANSCRIBE_FEATURE_TRANSCRIPT_STYLE)
     }
 
-    static func load(from directory: URL) throws -> Recognizer {
-        let engine = try CohereFull(directory: directory)
-        return { samples, language in try await engine.run(samples, language: language) }
+    static func load(file: URL, model: SpeechModel) throws -> Recognizer {
+        let engine = try GGUFRecognizer(file: file)
+        return { samples, language in
+            // Ultra's internal long-form split can repeat words at the 30 s seam.
+            if model == .ultra && samples.count > 30 * 16_000 {
+                return try await Transcription.windowed(samples) { chunk in
+                    try await engine.run(chunk, language: language)
+                }
+            }
+            return try await engine.run(samples, language: language)
+        }
     }
 
     private func run(_ samples: [Float], language: String?) throws -> String {
@@ -44,7 +51,7 @@ actor CohereFull {
         guard let count = Int32(exactly: samples.count), count > 0 else { throw CueError.invalidAudio }
         var params = transcribe_run_params()
         transcribe_run_params_init(&params)
-        params.transcript_style = TRANSCRIBE_TRANSCRIPT_STYLE_CLEAN
+        if supportsClean { params.transcript_style = TRANSCRIBE_TRANSCRIPT_STYLE_CLEAN }
         let handle = session.handle
         let status = (language ?? "").withCString { code in
             params.language = language == nil ? nil : code

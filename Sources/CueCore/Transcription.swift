@@ -1,5 +1,5 @@
 import AVFoundation
-import FluidAudio
+import Accelerate
 import Foundation
 
 public enum CueError: LocalizedError, Equatable {
@@ -11,7 +11,7 @@ public enum CueError: LocalizedError, Equatable {
         case .engine(let reason): "Recognition failed: \(reason)"
         case .unsupportedLanguage: "The selected model doesn’t support that language setting."
         case .missingModel: "The selected speech model is missing or incomplete."
-        case .unsupportedModel: "Folder doesn’t contain a supported FluidAudio Core ML speech model."
+        case .unsupportedModel: "Choose a compatible GGUF speech model."
         case .invalidAudio: "Expected a readable, nonempty audio file."
         case .tooLong: "Audio exceeds the current limit of one hour."
         case .truncated: "Recognition stopped before the end. Try a shorter clip."
@@ -20,26 +20,53 @@ public enum CueError: LocalizedError, Equatable {
     }
 }
 
-extension SpeechModel {
-    /// Ultra detects speech automatically; its script filter isn't a language selector.
-    public var languageCodes: [String] {
-        self == .nano || self == .full ? CohereAsrConfig.Language.allCases.map(\.rawValue) : []
-    }
-}
-
 public enum Transcription {
-    static func decode(_ file: URL) throws -> [Float] {
-        guard (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
-              let audio = try? AVAudioFile(forReading: file), audio.length > 0 else {
+    static func decode(_ file: URL) async throws -> [Float] {
+        guard (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else {
             throw CueError.invalidAudio
         }
-        // transcribeLong windows recognition but retains the entire PCM input.
-        guard Double(audio.length) / audio.processingFormat.sampleRate <= 3600 else {
-            throw CueError.tooLong
+        let asset = AVURLAsset(url: file)
+        guard let track = try? await asset.loadTracks(withMediaType: .audio).first,
+              let reader = try? AVAssetReader(asset: asset) else { throw CueError.invalidAudio }
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: pcmSettings)
+        output.alwaysCopiesSampleData = false
+        guard reader.canAdd(output) else { throw CueError.invalidAudio }
+        reader.add(output)
+        guard reader.startReading() else { throw CueError.invalidAudio }
+        defer { reader.cancelReading() }
+        var samples = [Float]()
+        while let buffer = output.copyNextSampleBuffer() {
+            try Task.checkCancellation()
+            guard samples.count + buffer.numSamples <= 3600 * 16_000 else { throw CueError.tooLong }
+            guard append(buffer, to: &samples) else { throw CueError.invalidAudio }
         }
-        let samples = try AudioConverter().resampleAudioFile(file)
-        guard !samples.isEmpty else { throw CueError.invalidAudio }
+        guard reader.status == .completed, !samples.isEmpty else { throw CueError.invalidAudio }
         return samples
+    }
+
+    public static var pcmSettings: [String: Any] {
+        [
+            AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16_000, AVNumberOfChannelsKey: 1,
+            AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsBigEndianKey: false,
+        ]
+    }
+
+    public static func append(_ buffer: CMSampleBuffer, to samples: inout [Float]) -> Bool {
+        let count = buffer.numSamples
+        guard count > 0, let format = buffer.formatDescription?.audioStreamBasicDescription,
+              format.mSampleRate == 16_000, format.mChannelsPerFrame == 1,
+              format.mBytesPerFrame == 4, format.mFormatFlags & kAudioFormatFlagIsFloat != 0,
+              let block = buffer.dataBuffer else { return false }
+        let start = samples.count
+        samples.append(contentsOf: repeatElement(0, count: count))
+        return samples.withUnsafeMutableBytes { bytes in
+            CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: count * 4,
+                                       destination: bytes.baseAddress!.advanced(by: start * 4)) == noErr
+        }
+    }
+
+    static func silent(_ samples: ArraySlice<Float>) -> Bool {
+        samples.isEmpty || vDSP.maximumMagnitude(samples) < 0.001
     }
 
     public static func prewarm(_ model: SpeechModel = .selected) async throws {
@@ -61,7 +88,7 @@ public enum Transcription {
                                   language: String? = nil) async throws -> String {
         try Task.checkCancellation()
         guard !samples.isEmpty else { throw CueError.invalidAudio }
-        guard samples.count >= 2_400, !CoherePipeline.isEffectivelySilent(samples[...]) else { return "" }
+        guard samples.count >= 2_400, !silent(samples[...]) else { return "" }
         return try await recognize(trimEdges(samples), model: model, language: language)
     }
 
@@ -83,27 +110,6 @@ public enum Transcription {
             let text = try await recognize(samples, language)
             try Task.checkCancellation()
             return text
-        }
-    }
-}
-
-extension Nano {
-    static func load(from dir: URL, model: CohereAsrConfig.Model = .transcribe2Nano,
-                     decoder: CoherePipeline.DecoderVariant = .v5Int8) async throws -> Recognizer {
-        let models = try await CoherePipeline.loadModels(
-            encoderDir: dir, decoderDir: dir, vocabDir: dir, model: model,
-            decoderVariant: decoder, wordTimestamps: false)
-        guard (0..<CohereAsrConfig.vocabSize).allSatisfy({ models.vocabulary[$0] != nil }) else {
-            throw CueError.unsupportedModel
-        }
-        return { samples, code in
-            let language = code.flatMap(CohereAsrConfig.Language.init(rawValue:))
-            let result = try await CoherePipeline().transcribeLong(
-                audio: samples, models: models, language: model.detectsLanguage ? language : .english, transcriptMode: .clean,
-                // Overlap matching can collapse repeated instructions across a boundary.
-                chunking: .pauseAligned(), skipSilentWindows: true)
-            guard result.cappedWindows == 0 else { throw CueError.truncated }
-            return result.text
         }
     }
 }

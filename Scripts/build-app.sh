@@ -30,9 +30,8 @@ ditto "$bin/CTranscribe.framework" "$app/Contents/Frameworks/CTranscribe.framewo
 cp Resources/Info.plist "$app/Contents/Info.plist"
 cp Resources/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
 licenses="$app/Contents/Resources/Licenses"
-mkdir -p "$licenses/FluidAudio" "$licenses/transcribe.cpp"
+mkdir -p "$licenses/transcribe.cpp"
 cp LICENSE "$licenses/"
-cp -R .build/checkouts/FluidAudio/LICENSE .build/checkouts/FluidAudio/ThirdPartyLicenses "$licenses/FluidAudio/"
 cp .build/artifacts/*/CTranscribe/TranscribeCpp.xcframework/LICENSE* "$licenses/transcribe.cpp/"
 
 identity=${CUE_SIGN_IDENTITY:-}

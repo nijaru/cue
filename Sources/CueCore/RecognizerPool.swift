@@ -3,23 +3,19 @@ import Foundation
 typealias Recognizer = @Sendable ([Float], String?) async throws -> String
 
 /// One resident recognizer per process. Keep inference and model changes exclusive
-/// even across awaits: Core ML loading and prediction can outlive cancellation.
+/// even across awaits: Model loading and prediction can outlive cancellation.
 actor RecognizerPool {
     static let shared = RecognizerPool { model in
         guard model.installed else { throw CueError.missingModel }
-        for file in model.files {
-            try Task.checkCancellation()
-            try file.verify(model.directory.appending(path: file.path))
-        }
-        if model == .full { return try CohereFull.load(from: model.directory) }
-        if model == .nano { return try await Nano.load(from: model.directory) }
-        if model == .ultra { return try await Ultra.load(from: model.directory) }
-        return try await LocalModel.load(from: model.directory)
+        try Task.checkCancellation()
+        try model.verify(model.url)
+        try Task.checkCancellation()
+        return try GGUFRecognizer.load(file: model.url, model: model)
     }
 
     private let idle: Duration
     private let load: @Sendable (SpeechModel) async throws -> Recognizer
-    private var resident: (model: SpeechModel, directory: URL, recognize: Recognizer)?
+    private var resident: (model: SpeechModel, url: URL, recognize: Recognizer)?
     private var busy = false
     private var stopping = false
     private var shutdownWaiters: [CheckedContinuation<Void, Never>] = []
@@ -37,14 +33,14 @@ actor RecognizerPool {
         try await acquire()
         defer { finish() }
         try Task.checkCancellation()
-        let directory = model.directory
-        if let resident, resident.model == model, resident.directory == directory {
+        let url = model.url
+        if let resident, resident.model == model, resident.url == url {
             return try await perform(resident.recognize)
         }
         resident = nil
         let recognize = try await load(model)
         try Task.checkCancellation()
-        resident = (model, directory, recognize)
+        resident = (model, url, recognize)
         return try await perform(recognize)
     }
 
