@@ -122,11 +122,26 @@ struct TextInsertionTests {
         #expect(f.pastes == ["hello"])
     }
 
+    @Test func clipboardChangeDuringPasteLookupDoesNotClaimTheTranscriptWasCopied() {
+        let f = Fixture()
+        let insertion = TextInsertion(clipboard: .init(generation: { f.version }, copy: { _, _ in
+            f.version += 1
+            return f.version
+        })) {
+            TextInsertion.Editor(pid: 22, identity: "terminal", replaceSelection: { _ in .unsupported },
+                                 paste: { _ in
+                                     f.version += 1
+                                     return .unsupported
+                                 })
+        }
+        #expect(insertion.insert("hello", into: insertion.target()) == "Clipboard changed. Choose Copy Last in Cue.")
+    }
+
     @Test func copyOnlyAndLostFocusNeverPaste() {
         let f = Fixture()
         let original = f.insertion.target()
         f.field = "other"
-        #expect(f.insertion.insert("moved", into: original) == "Copied to clipboard.")
+        #expect(f.insertion.insert("moved", into: original) == "Focus changed. Copied to clipboard.")
         _ = f.insertion.insert("manual", into: f.insertion.target(automatic: false))
         f.field = nil
         _ = f.insertion.insert("missing", into: f.insertion.target())
@@ -138,7 +153,7 @@ struct TextInsertionTests {
         let f = Fixture()
         let original = f.insertion.target()
         f.version += 1
-        _ = f.insertion.insert("stale", into: original)
+        #expect(f.insertion.insert("stale", into: original) == "Clipboard changed. Choose Copy Last in Cue.")
         let ordinary = f.insertion.target()
         f.secure = true
         _ = f.insertion.insert("secure", into: ordinary)

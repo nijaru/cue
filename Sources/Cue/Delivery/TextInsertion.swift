@@ -76,6 +76,8 @@ final class TextInsertion {
         interrupt()
         let current = inspect()
         let manual = "Not inserted. Choose Copy Last in Cue."
+        let changed = "Clipboard changed. Choose Copy Last in Cue."
+        let moved = "Focus changed. Copied to clipboard."
         guard !current.secure else { return manual }
         var output = text
         func remember(_ generation: Int?) {
@@ -85,11 +87,14 @@ final class TextInsertion {
                 caret: editor.selection.map { $0.location + output.utf16.count },
                 generation: generation, expires: .now + .seconds(90))
         }
+        var fallback = "Couldn’t confirm the editor. Copied to clipboard."
         var write = Write.unsupported
         var paste: (@MainActor (Int) -> Write)?
         // An editor can embed a terminal. Never submit control input to either.
-        if Self.safeForTerminal(text), let original = target.editor, let editor = current.editor,
-           original.pid == editor.pid, original.identity == editor.identity {
+        if !Self.safeForTerminal(text) {
+            fallback = "Control characters detected. Copied to clipboard."
+        } else if let original = target.editor, let editor = current.editor,
+                  original.pid == editor.pid, original.identity == editor.identity {
             if let prior, prior.pid == editor.pid, prior.identity == editor.identity,
                prior.generation == target.generation, prior.generation == clipboard?.generation(),
                prior.caret == editor.selection?.location, (editor.selection?.length ?? 0) == 0,
@@ -104,6 +109,9 @@ final class TextInsertion {
                 return nil
             }
             paste = editor.paste
+            fallback = "Paste unavailable. Copied to clipboard."
+        } else if target.editor != nil {
+            fallback = moved
         }
 
         // Leave a usable copy on failure. Never overwrite a newer user copy or
@@ -111,18 +119,27 @@ final class TextInsertion {
         let payload = write == .unsupported && paste != nil ? output : text
         guard let generation = target.generation, let clipboard,
               clipboard.generation() == generation, let copied = clipboard.copy(payload, generation) else {
-            return write == .uncertain ? "Check the editor before pasting again." : manual
+            if write == .uncertain { return "Check the editor before pasting again." }
+            if let generation = target.generation, let clipboard, clipboard.generation() != generation {
+                return changed
+            }
+            return manual
         }
         guard target.automatic else { return nil }
-        if write == .unsupported, let paste, clipboard.generation() == copied {
+        if write == .unsupported, let paste {
+            guard clipboard.generation() == copied else { return changed }
             write = paste(copied)
         }
         switch write {
         case .inserted:
             remember(copied)
             return nil
-        case .unsupported, .rejected: return "Copied to clipboard."
-        case .uncertain: return "Copied. Check the editor before pasting again."
+        case .unsupported, .rejected:
+            guard clipboard.generation() == copied else { return changed }
+            return write == .rejected ? moved : fallback
+        case .uncertain:
+            return clipboard.generation() == copied ? "Copied. Check the editor before pasting again."
+                : "Clipboard changed. Check the editor before pasting again."
         }
     }
 
@@ -186,9 +203,9 @@ final class TextInsertion {
             default: return .uncertain
             }
         }, paste: { generation in
-            guard let item = pasteItem(in: app),
-                  stillFocused(), NSPasteboard.general.changeCount == generation
-            else { return .unsupported }
+            guard let item = pasteItem(in: app) else { return .unsupported }
+            guard stillFocused() else { return .rejected }
+            guard NSPasteboard.general.changeCount == generation else { return .unsupported }
             return AXUIElementPerformAction(item, kAXPressAction as CFString) == .success ? .inserted : .uncertain
         }, selection: terminal ? nil : selection(in: element)))
     }
