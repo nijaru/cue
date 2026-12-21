@@ -31,6 +31,7 @@ struct FileTranscript: View {
     @Environment(\.dismissWindow) private var dismissWindow
     @State private var model = SpeechModel.selected
     @State private var phase = Phase.transcribing
+    @State private var progress = 0.0
     @State private var copied = false
     @State private var copyFailed = false
 
@@ -53,14 +54,18 @@ struct FileTranscript: View {
 
             case .downloading:
                 VStack(spacing: 10) {
-                    ProgressView()
-                    Text("Downloading \(model.name)…")
+                    ProgressView(value: progress)
+                        .frame(width: 200)
+                    Text("Downloading \(model.name)… \(progress, format: .percent)")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
                 .task {
                     await run {
-                        try await model.install()
+                        progress = 0
+                        try await model.install { fraction in
+                            Task { @MainActor in progress = max(progress, min(1, fraction)) }
+                        }
                         return .transcribing
                     }
                 }
@@ -74,7 +79,7 @@ struct FileTranscript: View {
                 }
                 .task {
                     await run {
-                        let text = try await Transcription.transcribe(file: file, model: model)
+                        let text = try await Transcription.transcribe(file: file, model: model, language: model.dictationLanguage)
                         return .result(text.trimmingCharacters(in: .whitespacesAndNewlines))
                     }
                 }

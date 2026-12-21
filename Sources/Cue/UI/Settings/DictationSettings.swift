@@ -1,7 +1,17 @@
 import AVFoundation
+import CueCore
 import SwiftUI
 
+extension SpeechModel {
+    var dictationLanguage: String? {
+        guard let code = UserDefaults.standard.string(forKey: "dictationLanguage"),
+              languageCodes.contains(code) else { return nil }
+        return code
+    }
+}
+
 struct DictationSettings: View {
+    @AppStorage("dictationLanguage") private var language = "auto"
     @Bindable var setup: Setup
     let guide: PermissionGuide
     @AppStorage("automaticInsertion") private var automaticInsertion = true
@@ -57,6 +67,23 @@ struct DictationSettings: View {
                 }
             }
 
+            let codes = setup.status.model.languageCodes
+            if !codes.isEmpty {
+                Section {
+                    Picker("Language", selection: Binding(
+                        get: { codes.contains(language) ? language : "auto" },
+                        set: { language = $0 }
+                    )) {
+                        Text("Automatic").tag("auto")
+                        ForEach(codes, id: \.self) { code in
+                            Text(Locale.current.localizedString(forLanguageCode: code) ?? code).tag(code)
+                        }
+                    }
+                } footer: {
+                    Text("Available languages depend on the selected model.")
+                }
+            }
+
             if setup.status.accessibility {
                 Section("Delivery") {
                     Toggle("Auto-insert", isOn: $automaticInsertion)
@@ -68,6 +95,7 @@ struct DictationSettings: View {
             Section("Recording") {
                 if setup.status.microphone {
                     MicrophonePicker(devices: setup.microphones)
+                        .help("Automatic avoids Bluetooth microphones to preserve headphone audio quality.")
                 }
                 FeedbackSettings()
             }

@@ -11,6 +11,16 @@ import Testing
     await #expect(throws: CueError.invalidAudio) { try await Transcription.transcribe(samples: []) }
 }
 
+@Test func languageChoicesMatchDecoderControls() async {
+    #expect(SpeechModel.nano.languageCodes.contains("en"))
+    #expect(SpeechModel.nano.languageCodes.contains("ja"))
+    #expect(SpeechModel.ultra.languageCodes.isEmpty)
+    await #expect(throws: CueError.unsupportedLanguage) {
+        try await Transcription.transcribe(samples: Array(repeating: 0.1, count: 8000),
+                                           model: .ultra, language: "en")
+    }
+}
+
 @Test func resamplesMultiWindowFile() throws {
     let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID()).wav")
     defer { try? FileManager.default.removeItem(at: url) }

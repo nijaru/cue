@@ -1,6 +1,6 @@
 import Foundation
 
-typealias Recognizer = @Sendable ([Float]) async throws -> String
+typealias Recognizer = @Sendable ([Float], String?) async throws -> String
 
 /// One resident recognizer per process. Keep inference and model changes exclusive
 /// even across awaits: Core ML loading and prediction can outlive cancellation.

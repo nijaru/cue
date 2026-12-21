@@ -73,12 +73,13 @@ final class LiveDictation {
             self.take = take
             let target = insertion.target(automatic: automaticInsertion)
             let model = SpeechModel.selected
+            let language = model.dictationLanguage
             if recognize == nil {
                 Task(priority: .utility) { try? await Transcription.prewarm(model) }
             }
             work = Task { [capturing] in
                 await capturing?.value
-                await run(take, id: id, target: target, model: model)
+                await run(take, id: id, target: target, model: model, language: language)
             }
             capturing = work
         case .processing:
@@ -103,7 +104,8 @@ final class LiveDictation {
         startedAt = nil
     }
 
-    private func run(_ take: Recording, id: UUID, target: TextInsertion.Target, model: SpeechModel) async {
+    private func run(_ take: Recording, id: UUID, target: TextInsertion.Target,
+                     model: SpeechModel, language: String?) async {
         do {
             try Task.checkCancellation()
             if recognize == nil && !model.installed { throw CueError.missingModel }
@@ -113,7 +115,7 @@ final class LiveDictation {
             guard session.phase == .processing(id) else { throw CaptureError.interrupted }
             let raw: String
             if let recognize { raw = try await recognize(samples) }
-            else { raw = try await Transcription.transcribe(samples: samples, model: model) }
+            else { raw = try await Transcription.transcribe(samples: samples, model: model, language: language) }
             let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             session.finish(id) {
                 if text.isEmpty {

@@ -52,42 +52,42 @@ enum LocalModel {
         case .unified(let family, let precision):
             let manager = UnifiedAsrManager(config: UnifiedConfig(family: family), encoderPrecision: precision)
             try await manager.loadModels(from: folder)
-            return { samples in
+            return { samples, _ in
                 try Task.checkCancellation()
                 return try await manager.transcribe(samples)
             }
         case .canary(let precision):
             let models = try CanaryModels.load(from: folder, precision: precision)
             let manager = CanaryManager(models: models)
-            return { samples in
+            return { samples, _ in
                 try Task.checkCancellation()
                 return try await manager.transcribe(audio: samples)
             }
         case .senseVoice(let precision):
             let models = try SenseVoiceModels.load(from: folder, precision: precision)
             let manager = SenseVoiceManager(models: models)
-            return { samples in
+            return { samples, _ in
                 try Task.checkCancellation()
                 return try await manager.transcribe(audio: samples)
             }
         case .paraformer(let precision):
             let models = try ParaformerModels.load(from: folder, precision: precision)
             let manager = ParaformerManager(models: models)
-            return { samples in
+            return { samples, _ in
                 try Task.checkCancellation()
                 return try await manager.transcribe(audio: samples)
             }
         case .nemotronLite:
             let models = try NemotronTranscribeLiteModels.load(from: folder)
             let manager = NemotronTranscribeLiteManager(models: models)
-            return { samples in
+            return { samples, _ in
                 try Task.checkCancellation()
                 return try await manager.transcribe(audio: samples).text
             }
         case .lfm3Audio:
             let models = try LFM3AudioModels.load(from: folder, backend: .coreML, includeSpeech: false)
             let manager = try await LFM3AudioManager(models: models)
-            return { samples in
+            return { samples, _ in
                 try Task.checkCancellation()
                 return try await manager.transcribe(samples).text
             }

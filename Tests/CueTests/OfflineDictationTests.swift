@@ -31,7 +31,7 @@ func offlineDictation() async throws {
 
     // Exercise both clients of the app's resident recognizer without changing selection.
     try await Transcription.prewarm(.nano)
-    let fileText = try await Transcription.transcribe(file: url, model: .nano)
+    let fileText = try await Transcription.transcribe(file: url, model: .nano, language: "en")
     #expect(fileText.lowercased().contains("do not restart"))
 
     var edits: [String] = []

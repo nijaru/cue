@@ -11,7 +11,7 @@ struct RecognizerPoolTests {
         func load(_ model: SpeechModel) async throws -> Recognizer {
             models.withLock { $0.append(model) }
             await Task.yield()
-            return { _ in model.rawValue }
+            return { _, _ in model.rawValue }
         }
     }
 
@@ -22,7 +22,7 @@ struct RecognizerPoolTests {
             for _ in 0..<5 {
                 group.addTask {
                     try await pool.withRecognizer(.nano) { recognize in
-                        let text = try await recognize([])
+                        let text = try await recognize([], nil)
                         #expect(text == "nano")
                     }
                 }
@@ -30,7 +30,7 @@ struct RecognizerPoolTests {
             try await group.waitForAll()
         }
         try await pool.withRecognizer(.ultra) { recognize in
-            let text = try await recognize([])
+            let text = try await recognize([], nil)
             #expect(text == "ultra")
         }
         try await pool.withRecognizer(.nano) { _ in }
@@ -66,7 +66,7 @@ struct RecognizerPoolTests {
         let pool = RecognizerPool(load: loader.load)
         try await pool.withRecognizer(.nano) { recognize in
             await pool.release()
-            let text = try await recognize([])
+            let text = try await recognize([], nil)
             #expect(text == "nano")
         }
         try await pool.withRecognizer(.nano) { _ in }
@@ -93,7 +93,7 @@ struct RecognizerPoolTests {
             try await pool.withRecognizer(.ultra) { _ in }
         }
         try await pool.withRecognizer(.nano) { recognize in
-            let text = try await recognize([])
+            let text = try await recognize([], nil)
             #expect(text == "nano")
         }
     }

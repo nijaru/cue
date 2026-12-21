@@ -76,7 +76,7 @@ extension SpeechModel {
         let recognize = try await LocalModel.load(from: folder)
         try Task.checkCancellation()
         // Exercise the complete graph, including the decoder, without a microphone.
-        _ = try await recognize((0..<16000).map { sin(Float($0) * 0.1) * 0.02 })
+        _ = try await recognize((0..<16000).map { sin(Float($0) * 0.1) * 0.02 }, nil)
         try Task.checkCancellation()
         try JSONEncoder().encode(manifest).write(to: folder.appending(path: "cue.json"), options: .atomic)
     }

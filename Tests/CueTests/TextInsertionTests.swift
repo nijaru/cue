@@ -61,6 +61,16 @@ struct TextInsertionTests {
         #expect(f.pastes == ["One.", " Two?", " Three", ", four.", "New prompt", "Clicked", "Copied", "Moved"])
     }
 
+    @Test func consecutiveChineseAndJapaneseTakesDoNotGainSpaces() {
+        let f = Fixture()
+        let insertion = f.insertion
+        let parts = ["检查", "日志", "。", "こんにちは", "世界"]
+        for part in parts {
+            #expect(insertion.insert(part, into: insertion.target()) == nil)
+        }
+        #expect(f.pastes == parts)
+    }
+
     @Test func directContinuationChecksUTF16CaretAndSelection() {
         let f = Fixture()
         f.result = .inserted

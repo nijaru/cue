@@ -94,7 +94,8 @@ final class TextInsertion {
                prior.generation == target.generation, prior.generation == clipboard?.generation(),
                prior.caret == editor.selection?.location, (editor.selection?.length ?? 0) == 0,
                prior.expires > .now, let first = text.first, !first.isWhitespace,
-               !".,!?;:%)]}…’、。！？".contains(first) {
+               !".,!?;:%)]}…’、。！？，：；".contains(first),
+               text.prefix(1).firstMatch(of: /[\p{Han}\p{Hiragana}\p{Katakana}]/) == nil {
                 output = " " + text
             }
             write = editor.replaceSelection(output)

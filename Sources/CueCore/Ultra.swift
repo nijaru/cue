@@ -9,7 +9,7 @@ enum Ultra {
         guard directory.isFileURL else { throw URLError(.unsupportedURL) }
         let models = try AsrModels.loadLocal(from: directory, version: version, encoderPrecision: precision)
         try Task.checkCancellation()
-        return { samples in
+        return { samples, _ in
             try Task.checkCancellation()
             guard !samples.isEmpty else { throw CueError.invalidAudio }
 

@@ -10,7 +10,7 @@ struct CueCLI {
     static func main() async {
         let args = Array(CommandLine.arguments.dropFirst())
         let usage = """
-            Usage: cue transcribe <audio-file>
+            Usage: cue transcribe [--language <auto|code>] <audio-file>
                    cue models list
                    cue models install <nano|ultra>
                    cue models import <folder>
@@ -40,13 +40,19 @@ struct CueCLI {
                       let model = SpeechModel.available.first(where: { $0.rawValue == args[2] }) {
                 try await model.remove()
                 diagnostic("Removed \(model.name).")
-            } else if args.count == 2, args[0] == "transcribe", !args[1].hasPrefix("-") {
-                let file = URL(fileURLWithPath: args[1])
+            } else if args.first == "transcribe" {
+                guard args.count == 2 || (args.count == 4 && args[1] == "--language"),
+                      let path = args.last, !path.hasPrefix("-") else {
+                    diagnostic(usage)
+                    exit(2)
+                }
+                let code = args.count == 4 ? args[2].lowercased() : "auto"
+                let file = URL(fileURLWithPath: path)
                 guard FileManager.default.isReadableFile(atPath: file.path) else {
-                    diagnostic("cue: cannot read \(args[1])")
+                    diagnostic("cue: cannot read \(path)")
                     exit(1)
                 }
-                print(try await Transcription.transcribe(file: file, model: selected))
+                print(try await Transcription.transcribe(file: file, model: selected, language: code == "auto" ? nil : code))
             } else if args == ["--help"] || args == ["-h"] {
                 print(usage)
             } else {
