@@ -112,7 +112,7 @@ struct FileTranscript: View {
         do {
             next = try await operation()
         } catch CueError.missingModel {
-            next = .needsModel
+            next = model.imported ? .failed("Import this model again in Settings → Models.") : .needsModel
         } catch {
             next = .failed(error.localizedDescription)
         }

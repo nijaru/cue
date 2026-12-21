@@ -11,10 +11,9 @@ actor RecognizerPool {
             try Task.checkCancellation()
             try file.verify(model.directory.appending(path: file.path))
         }
-        switch model {
-        case .nano: return try await Nano.load(from: model.directory)
-        case .ultra: return try await Ultra.load(from: model.directory)
-        }
+        if model == .nano { return try await Nano.load(from: model.directory) }
+        if model == .ultra { return try await Ultra.load(from: model.directory) }
+        return try await LocalModel.load(from: model.directory)
     }
 
     private let idle: Duration
@@ -32,6 +31,27 @@ actor RecognizerPool {
 
     func withRecognizer<T: Sendable>(_ model: SpeechModel,
                                      perform: @Sendable (Recognizer) async throws -> T) async throws -> T {
+        try await acquire()
+        defer { finish() }
+        try Task.checkCancellation()
+        if let resident, resident.model == model { return try await perform(resident.recognize) }
+        resident = nil
+        let recognize = try await load(model)
+        resident = (model, recognize)
+        try Task.checkCancellation()
+        return try await perform(recognize)
+    }
+
+    // Do not load a candidate alongside a resident model or delete files during inference.
+    func modifyLibrary<T: Sendable>(_ action: @Sendable () async throws -> T) async throws -> T {
+        try await acquire()
+        defer { finish() }
+        try Task.checkCancellation()
+        resident = nil
+        return try await action()
+    }
+
+    private func acquire() async throws {
         try Task.checkCancellation()
         if busy {
             let id = UUID()
@@ -43,14 +63,6 @@ actor RecognizerPool {
         }
         busy = true
         expiry?.cancel()
-        defer { finish() }
-        try Task.checkCancellation()
-        if let resident, resident.model == model { return try await perform(resident.recognize) }
-        resident = nil
-        let recognize = try await load(model)
-        resident = (model, recognize)
-        try Task.checkCancellation()
-        return try await perform(recognize)
     }
 
     func release() {

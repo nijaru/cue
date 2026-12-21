@@ -121,11 +121,25 @@ again at capture start and releases it after 15 minutes idle or on memory
 pressure. No microphone is opened for preloading. File and live jobs use
 one recognizer in turn. A take keeps the model selected when it started.
 
-**Import Model…** copies a matching folder without modifying the source.
-Choose the [Nano q8 folder](https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml/tree/e7abe35295a4d6e7cea3d8c81655f7223f10b31f/q8)
-containing `vocab.json` or the [Ultra folder](https://huggingface.co/FluidInference/parakeet-ultra-coreml/tree/95eaa59a39d4394f047a4dc5cce480388a60d1b6)
-containing `parakeet_vocab.json` and its compiled model directories. Cue
-verifies the pinned files before installing. Arbitrary weights aren't supported.
+**Import Model…** adds a local speech model without downloading anything.
+Choose or drop one complete FluidAudio-compatible Core ML export, not an individual
+component or a repository containing multiple precision folders:
+
+- **Cohere Transcribe:** an encoder, cache-external decoder, `vocab.json`
+  and (for v5) the cross-attention K/V model. Cue identifies the checkpoint
+  from the decoder’s cache layout.
+- **Parakeet TDT:** the preprocessor, encoder (unless fused), decoder, joint
+  model and `parakeet_vocab.json` (Japanese TDT uses `vocab.json`).
+
+The compiled components must use the engine’s filenames and tensor layouts.
+Cue copies the required files, checks a new model with a synthetic input
+and lists it by folder name. Identical imports reuse the same entry; exact
+catalog copies install as their built-in model. Choose **Use** to switch.
+Other Core ML architectures, raw checkpoints and GGUF aren't supported.
+
+The trash button removes Cue’s copy, never the source. Downloads remain
+available to reinstall. Removing the selected model falls back to another
+installed model, or leaves dictation unavailable until you install one.
 
 ## File transcription
 
@@ -143,11 +157,14 @@ swift build --product cue
 .build/debug/cue models list
 .build/debug/cue models install nano  # or ultra
 .build/debug/cue models select nano
-# Alternatively: .build/debug/cue models import /path/to/model-folder
+# Local models use the ID printed by import or list:
+.build/debug/cue models import /path/to/model-folder
+.build/debug/cue models select <id>
+.build/debug/cue models remove <id>
 .build/debug/cue transcribe recording.m4a > transcript.txt
 ```
 
-Installation verifies a pinned set of model files
+Catalog installation verifies a pinned set of model files
 under `~/Library/Application Support/Cue/Models/`. Run the install command
 again to check or repair them. Transcription never downloads models or
 requires the app, microphone, or Input Monitoring. Text goes to stdout;

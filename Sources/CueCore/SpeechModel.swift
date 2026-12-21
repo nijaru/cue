@@ -1,32 +1,36 @@
 import Foundation
 
-public enum SpeechModel: String, CaseIterable, Sendable {
-    case nano, ultra
+public struct SpeechModel: Hashable, Sendable {
+    public let rawValue: String
+    public let name: String
+    let files: [ModelFile]
 
-    public var name: String {
-        switch self {
-        case .nano: "Cohere Transcribe 2 Nano"
-        case .ultra: "Parakeet Ultra"
-        }
-    }
-
-    var files: [ModelFile] { self == .nano ? Nano.files : Ultra.files }
+    public static let nano = Self(rawValue: "nano", name: "Cohere Transcribe 2 Nano", files: Nano.files)
+    public static let ultra = Self(rawValue: "ultra", name: "Parakeet Ultra", files: Ultra.files)
+    static let catalog = [nano, ultra]
+    public static var available: [Self] { catalog + imports }
+    public var imported: Bool { rawValue.hasPrefix("local-") }
     public var downloadBytes: Int { files.reduce(0) { $0 + $1.bytes } }
     public var size: String { "\(downloadBytes / 1_000_000) MB" }
 
-    private static let root = URL.applicationSupportDirectory.appending(path: "Cue/Models", directoryHint: .isDirectory)
-    private static let preference = root.appending(path: "selected")
+    @TaskLocal static var root = URL.applicationSupportDirectory.appending(path: "Cue/Models", directoryHint: .isDirectory)
+    private static var preference: URL { root.appending(path: "selected") }
     var directory: URL {
+        if imported { return Self.root.appending(path: rawValue, directoryHint: .isDirectory) }
         let path = self == .nano ? "nano-q8/\(Nano.revision)" : "parakeet-ultra/\(Ultra.revision)"
         return Self.root.appending(path: path, directoryHint: .isDirectory)
     }
 
     public static var selected: Self {
-        guard let value = try? String(contentsOf: preference, encoding: .utf8) else { return .nano }
-        return Self(rawValue: value) ?? .nano
+        if let value = try? String(contentsOf: preference, encoding: .utf8),
+           let model = catalog.first(where: { $0.rawValue == value }) ?? imports.first(where: { $0.rawValue == value }) {
+            return model
+        }
+        return catalog.first(where: \.installed) ?? imports.first(where: \.installed) ?? .nano
     }
 
     public var installed: Bool { matches(directory) }
+    public var stored: Bool { FileManager.default.fileExists(atPath: directory.path) }
 
     func matches(_ folder: URL) -> Bool {
         files.allSatisfy { $0.matchesSize(folder.appending(path: $0.path)) }
@@ -40,19 +44,21 @@ public enum SpeechModel: String, CaseIterable, Sendable {
         }
     }
 
-    /// Only import known layouts. Never execute or depend on files outside Cue's store.
-    public static func importModel(from folder: URL) async throws -> Self {
-        guard folder.isFileURL, let model = allCases.first(where: { model in
-            model.files.allSatisfy { $0.matchesSize(folder.appending(path: $0.path).resolvingSymlinksInPath()) }
-        }) else { throw CueError.unsupportedModel }
-        try await model.install(from: folder)
-        return model
+    public func remove() async throws {
+        try await RecognizerPool.shared.modifyLibrary {
+            let fm = FileManager.default
+            let selected = Self.selected == self
+            guard stored else { throw CueError.missingModel }
+            try fm.removeItem(at: directory)
+            if selected, fm.fileExists(atPath: Self.preference.path) {
+                try fm.removeItem(at: Self.preference)
+            }
+        }
     }
 
-    public func install(from source: URL? = nil, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws {
-        if source == nil && files.allSatisfy({ (try? $0.verify(directory.appending(path: $0.path))) != nil }) {
-            return
-        }
+    public func install(progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws {
+        guard !imported else { throw CueError.unsupportedModel }
+        if files.allSatisfy({ (try? $0.verify(directory.appending(path: $0.path))) != nil }) { return }
         let fm = FileManager.default
         let parent = directory.deletingLastPathComponent()
         let stage = parent.appending(path: UUID().uuidString, directoryHint: .isDirectory)
@@ -65,20 +71,13 @@ public enum SpeechModel: String, CaseIterable, Sendable {
             try Task.checkCancellation()
             let destination = stage.appending(path: file.path)
             try fm.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-            if let source {
-                // Resolve HF snapshot links before copying. Never install the link itself.
-                let original = source.appending(path: file.path).resolvingSymlinksInPath()
-                guard file.matchesSize(original) else { throw CueError.invalidDownload(file.path) }
-                try fm.copyItem(at: original, to: destination)
-            } else {
-                let observer = DownloadProgress(offset: completed, total: downloadBytes, report: progress)
-                let (temp, response) = try await session.download(from: base.appending(path: file.path),
-                                                                  delegate: observer)
-                guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-                    throw CueError.invalidDownload(file.path)
-                }
-                try fm.moveItem(at: temp, to: destination)
+            let observer = DownloadProgress(offset: completed, total: downloadBytes, report: progress)
+            let (temp, response) = try await session.download(from: base.appending(path: file.path),
+                                                              delegate: observer)
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+                throw CueError.invalidDownload(file.path)
             }
+            try fm.moveItem(at: temp, to: destination)
             try file.verify(destination)
             completed += file.bytes
             progress(Double(completed) / Double(downloadBytes))

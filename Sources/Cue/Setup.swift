@@ -26,7 +26,7 @@ final class Setup: NSObject, ObservableObject {
         var height: CGFloat {
             switch self {
             case .dictation: 480
-            case .models: 300
+            case .models: 360
             case .general: 270
             }
         }
@@ -40,6 +40,7 @@ final class Setup: NSObject, ObservableObject {
     private let pressure = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
     private(set) lazy var monitor = ShortcutMonitor(dictation: dictation)
     @Published private(set) var status = SetupStatus()
+    @Published private(set) var models = SpeechModel.available
     @Published var needsRepair: Set<SpeechModel> = []
     @Published var binding = ShortcutBinding.saved {
         didSet {
@@ -104,6 +105,8 @@ final class Setup: NSObject, ObservableObject {
     }
 
     func pollPermissions() {
+        let available = SpeechModel.available
+        if available != models { models = available }
         if status.microphone != (AVCaptureDevice.authorizationStatus(for: .audio) == .authorized)
             || status.accessibility != AXIsProcessTrusted()
             || status.inputMonitoring != CGPreflightListenEventAccess()
@@ -114,6 +117,8 @@ final class Setup: NSObject, ObservableObject {
     }
 
     @objc func refresh() {
+        let available = SpeechModel.available
+        if available != models { models = available }
         let model = SpeechModel.selected
         var next = SetupStatus(
             microphone: AVCaptureDevice.authorizationStatus(for: .audio) == .authorized,

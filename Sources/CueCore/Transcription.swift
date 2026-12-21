@@ -9,7 +9,7 @@ public enum CueError: LocalizedError, Equatable {
     public var errorDescription: String? {
         switch self {
         case .missingModel: "The selected speech model is missing or incomplete."
-        case .unsupportedModel: "Choose a supported Nano q8 or Parakeet Ultra model folder."
+        case .unsupportedModel: "Choose a complete Cohere Transcribe or Parakeet TDT Core ML folder with its vocabulary."
         case .invalidAudio: "Expected a readable, nonempty audio file."
         case .tooLong: "Audio exceeds the current limit of one hour."
         case .truncated: "Recognition reached its token limit. Try a shorter clip."
@@ -74,10 +74,14 @@ public enum Transcription {
 }
 
 extension Nano {
-    static func load(from dir: URL) async throws -> Recognizer {
+    static func load(from dir: URL, model: CohereAsrConfig.Model = .transcribe2Nano,
+                     decoder: CoherePipeline.DecoderVariant = .v5Int8) async throws -> Recognizer {
         let models = try await CoherePipeline.loadModels(
-            encoderDir: dir, decoderDir: dir, vocabDir: dir, model: .transcribe2Nano,
-            decoderVariant: .v5Int8, wordTimestamps: false)
+            encoderDir: dir, decoderDir: dir, vocabDir: dir, model: model,
+            decoderVariant: decoder, wordTimestamps: false)
+        guard (0..<CohereAsrConfig.vocabSize).allSatisfy({ models.vocabulary[$0] != nil }) else {
+            throw CueError.unsupportedModel
+        }
         return { samples in
             let result = try await CoherePipeline().transcribeLong(
                 audio: samples, models: models, language: .english, transcriptMode: .clean,

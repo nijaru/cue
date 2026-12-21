@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 
-struct ModelFile {
+struct ModelFile: Codable, Hashable, Sendable {
     let path: String
     let bytes: Int
     let sha256: String
@@ -19,8 +19,11 @@ struct ModelFile {
 
     func verify(_ url: URL) throws {
         guard matchesSize(url) else { throw CueError.invalidDownload(path) }
+        guard try Self.digest(url) == sha256 else { throw CueError.invalidDownload(path) }
+    }
+
+    static func digest(_ url: URL) throws -> String {
         let data = try Data(contentsOf: url, options: .mappedIfSafe)
-        let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-        guard digest == sha256 else { throw CueError.invalidDownload(path) }
+        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 }

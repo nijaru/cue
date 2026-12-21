@@ -3,10 +3,11 @@ import Foundation
 
 enum Ultra {
     /// Loads only the installed directory. Each 16 kHz mono recording gets its own decoder.
-    static func load(from directory: URL) async throws -> @Sendable ([Float]) async throws -> String {
+    static func load(from directory: URL, version: AsrModelVersion = .ultra,
+                     precision: ParakeetEncoderPrecision = .int8) async throws -> Recognizer {
         try Task.checkCancellation()
         guard directory.isFileURL else { throw URLError(.unsupportedURL) }
-        let models = try AsrModels.loadLocal(from: directory, version: .ultra)
+        let models = try AsrModels.loadLocal(from: directory, version: version, encoderPrecision: precision)
         try Task.checkCancellation()
         return { samples in
             try Task.checkCancellation()
