@@ -1,22 +1,10 @@
 import AppKit
 import Carbon.HIToolbox
-import IOKit.hidsystem
-
-extension Shortcut.Input {
-    static func modifier(key: Int, flags: CGEventFlags) -> Self {
-        guard key == kVK_RightCommand,
-              flags.rawValue & UInt64(NX_DEVICELCMDKEYMASK) == 0,
-              flags.intersection([.maskShift, .maskControl, .maskAlternate, .maskSecondaryFn]).isEmpty
-        else { return .chord }
-        let right = flags.rawValue & UInt64(NX_DEVICERCMDKEYMASK) != 0
-        guard right == flags.contains(.maskCommand) else { return .chord }
-        return right ? .down : .up
-    }
-}
 
 @MainActor
 final class ShortcutMonitor: NSObject {
     private let dictation: LiveDictation
+    private var binding = ShortcutBinding.standard
     var enabled: Bool { tap != nil }
     private var tap: CFMachPort?
     private var timer: Timer?
@@ -32,6 +20,7 @@ final class ShortcutMonitor: NSObject {
     }
 
     @objc func reset() {
+        binding = ShortcutBinding.saved ?? .standard
         let defaults = UserDefaults.standard
         dictation.reset(shortcut: Shortcut(
             activation: defaults.string(forKey: "activation").flatMap(Activation.init) ?? .tap,
@@ -51,7 +40,7 @@ final class ShortcutMonitor: NSObject {
         }
         guard dictation.session.phase == .idle else { return }
         reset()
-        let types: [CGEventType] = [.flagsChanged, .keyDown, .leftMouseDown, .rightMouseDown,
+        let types: [CGEventType] = [.flagsChanged, .keyDown, .keyUp, .leftMouseDown, .rightMouseDown,
                                     .otherMouseDown, .scrollWheel]
         let mask = types.reduce(CGEventMask(0)) { $0 | (1 << $1.rawValue) }
         guard let port = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .tailAppendEventTap,
@@ -68,18 +57,15 @@ final class ShortcutMonitor: NSObject {
     }
 
     private func handle(_ type: CGEventType, _ event: CGEvent) {
-        let input: Shortcut.Input
-        switch type {
-        case .tapDisabledByTimeout, .tapDisabledByUserInput:
+        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             reset()
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
             return
-        case .flagsChanged:
-            input = .modifier(key: Int(event.getIntegerValueField(.keyboardEventKeycode)), flags: event.flags)
-        case .keyDown:
-            input = event.getIntegerValueField(.keyboardEventKeycode) == kVK_Escape ? .cancel : .chord
-        default: input = .chord
         }
+        if type == .keyDown && event.getIntegerValueField(.keyboardEventAutorepeat) != 0 { return }
+        let key = Int(event.getIntegerValueField(.keyboardEventKeycode))
+        guard let input = binding.input(type: type, code: key, flags: event.flags,
+                                        pressed: dictation.session.expectsDown) else { return }
         send(input, at: Double(event.timestamp) / 1e9)
     }
 
@@ -98,7 +84,7 @@ final class ShortcutMonitor: NSObject {
     }
 
     @objc private func checkPress() {
-        let down = CGEventSource.keyState(.combinedSessionState, key: CGKeyCode(kVK_RightCommand))
+        let down = CGEventSource.keyState(.combinedSessionState, key: CGKeyCode(binding.key))
         // Give an already queued release one run-loop interval to arrive.
         if down || missingRelease {
             send(down ? .tick : .cancel, at: ProcessInfo.processInfo.systemUptime)

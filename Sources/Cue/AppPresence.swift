@@ -1,15 +1,17 @@
 import ServiceManagement
 import SwiftUI
 
-enum Placement: String, CaseIterable {
+enum Placement: String {
     case menuBar, both, dock
 
-    var title: String {
-        switch self {
-        case .menuBar: "Menu Bar"
-        case .both: "Menu Bar and Dock"
-        case .dock: "Dock"
-        }
+    var inMenuBar: Bool {
+        get { self != .dock }
+        set { if newValue != inMenuBar { self = newValue ? .both : .dock } }
+    }
+
+    var alwaysInDock: Bool {
+        get { self != .menuBar }
+        set { if newValue != alwaysInDock { self = newValue ? .both : .menuBar } }
     }
 
     func showsDock(hasWindows: Bool) -> Bool { self != .menuBar || hasWindows }
@@ -24,14 +26,6 @@ final class AppPresence: NSObject, NSApplicationDelegate, ObservableObject {
         didSet {
             UserDefaults.standard.set(placement.rawValue, forKey: "placement")
             updateDock()
-        }
-    }
-
-    var inMenuBar: Bool {
-        get { placement != .dock }
-        set {
-            guard newValue != inMenuBar else { return }
-            placement = newValue ? .both : .dock
         }
     }
 
@@ -65,9 +59,8 @@ struct GeneralSettings: View {
 
     var body: some View {
         Section("General") {
-            Picker("Show Cue in", selection: $presence.placement) {
-                ForEach(Placement.allCases, id: \.self) { place in Text(place.title).tag(place) }
-            }
+            Toggle("Show in menu bar", isOn: $presence.placement.inMenuBar)
+            Toggle("Always show in Dock", isOn: $presence.placement.alwaysInDock)
             Toggle("Launch at login", isOn: Binding(
                 get: { login == .enabled || login == .requiresApproval },
                 set: { enabled in

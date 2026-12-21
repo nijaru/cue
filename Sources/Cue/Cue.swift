@@ -9,7 +9,7 @@ struct Cue: App {
 
     var body: some Scene {
         MenuBarExtra("Cue", systemImage: setup.dictation.symbol, isInserted: Binding(
-            get: { presence.inMenuBar }, set: { presence.inMenuBar = $0 }
+            get: { presence.placement.inMenuBar }, set: { presence.placement.inMenuBar = $0 }
         )) {
             CueMenu(setup: setup, selection: $selection)
             Divider()

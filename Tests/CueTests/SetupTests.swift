@@ -22,6 +22,21 @@ import Testing
     #expect(Placement.dock.showsDock(hasWindows: false))
 }
 
+@Test func visibilitySwitchesLeaveAnEntryPoint() {
+    var placement = Placement.menuBar
+    placement.inMenuBar = false
+    #expect(placement == .dock)
+    placement.inMenuBar = true
+    #expect(placement == .both)
+    placement.alwaysInDock = false
+    #expect(placement == .menuBar)
+    placement.alwaysInDock = true
+    #expect(placement == .both)
+    placement.inMenuBar = false
+    placement.alwaysInDock = false
+    #expect(placement == .menuBar)
+}
+
 @Test func shortcutCanUseEitherGrant() {
     var status = SetupStatus(microphone: true, accessibility: true, modelInstalled: true)
     #expect(status.shouldTryShortcut)

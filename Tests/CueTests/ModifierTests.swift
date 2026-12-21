@@ -5,12 +5,15 @@ import Testing
 @testable import Cue
 
 @Test func sideSpecificTransitions() {
+    func input(_ code: Int, _ flags: CGEventFlags) -> Shortcut.Input? {
+        ShortcutBinding.standard.input(type: .flagsChanged, code: code, flags: flags, pressed: false)
+    }
     let right = CGEventFlags(rawValue: UInt64(NX_DEVICERCMDKEYMASK)).union(.maskCommand)
     let left = CGEventFlags(rawValue: UInt64(NX_DEVICELCMDKEYMASK)).union(.maskCommand)
-    #expect(Shortcut.Input.modifier(key: kVK_RightCommand, flags: right) == .down)
-    #expect(Shortcut.Input.modifier(key: kVK_RightCommand, flags: []) == .up)
-    #expect(Shortcut.Input.modifier(key: kVK_Command, flags: right) == .chord)
+    #expect(input(kVK_RightCommand, right) == .down)
+    #expect(input(kVK_RightCommand, []) == .up)
+    #expect(input(kVK_Command, right) == .chord)
     for flags: CGEventFlags in [left, right.union(left), right.union(.maskShift), .maskCommand] {
-        #expect(Shortcut.Input.modifier(key: kVK_RightCommand, flags: flags) == .chord)
+        #expect(input(kVK_RightCommand, flags) == .chord)
     }
 }

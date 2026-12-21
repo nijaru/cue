@@ -3,8 +3,8 @@
 Local dictation for macOS. Requires macOS 15 or later and Swift 6.
 
 The menu bar app and CLI transcribe local English audio files. The app
-also has experimental microphone dictation. Shortcut monitoring starts
-off on every launch.
+also has experimental microphone dictation. The default shortcut is a
+double-tap of right Command.
 
 ## Development
 
@@ -59,18 +59,20 @@ rebuilding with a different signature. Remove the stale entry and use
 path, including the hidden `.build` directory). Reopen Cue if necessary.
 
 Once authorized and ready to record, Cue activates the shortcut on launch.
-Turn off **Right ⌘** in Settings for menu-only dictation. The
-listen-only event tap doesn't store keystrokes or suppress input.
+Click the shortcut in Settings to record a left or right modifier,
+a function key, or a key combination. Escape cancels editing. Clear
+the shortcut with × for menu-only dictation. Choose an unused combination:
+Cue's listen-only tap doesn't suppress shortcuts in other apps.
 
 The build script uses `CUE_SIGN_IDENTITY` if set, otherwise a local
 code-signing identity named `Cue Local Development` if available. It falls
 back to ad hoc signing, which can reset permissions when the build changes.
 The script doesn't create certificates or change trust settings.
 
-- In Menu Bar mode, check that opening Settings or a transcript shows
-  Cue in the Dock and closing the last window hides it. The floating
-  meter shouldn't trigger a Dock icon. General also offers Dock and
-  Menu Bar and Dock modes. Launch at login is opt-in.
+- With **Always show in Dock** off, check that opening Settings or a
+  transcript shows Cue in the Dock and closing the last window hides it.
+  The floating meter shouldn't trigger a Dock icon. At least one of
+  the menu bar and Dock switches stays on. Launch at login is opt-in.
 - Focus TextEdit. Double-tap right Command. The waveform should become a
   stop icon without moving focus. Speak and tap once to transcribe.
   Press Escape during capture or processing to discard instead. Verify

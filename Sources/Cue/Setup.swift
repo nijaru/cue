@@ -22,6 +22,14 @@ final class Setup: NSObject, ObservableObject {
     private let panel = DictationPanel()
     private(set) lazy var monitor = ShortcutMonitor(dictation: dictation)
     @Published private(set) var status = SetupStatus()
+    @Published var binding = ShortcutBinding.saved {
+        didSet {
+            ShortcutBinding.saved = binding
+            monitor.reset()
+            refresh()
+        }
+    }
+    var editingShortcut = false { didSet { refresh() } }
 
     override init() {
         super.init()
@@ -55,7 +63,7 @@ final class Setup: NSObject, ObservableObject {
             accessibility: AXIsProcessTrusted(),
             inputMonitoring: CGPreflightListenEventAccess(),
             modelInstalled: (try? Transcription.requireModel()) != nil,
-            shortcutEnabled: UserDefaults.standard.object(forKey: "shortcutEnabled") as? Bool ?? true
+            shortcutEnabled: binding != nil && !editingShortcut
         )
         // Accessibility can authorize the listen-only tap without a separate grant.
         if dictation.session.phase == .idle || !next.shortcutEnabled || !(next.accessibility || next.inputMonitoring) {
@@ -96,7 +104,6 @@ private struct MicrophonePicker: View {
 struct SetupSettings: View {
     @ObservedObject var setup: Setup
     let presence: AppPresence
-    @AppStorage("shortcutEnabled") private var shortcutEnabled = true
     @AppStorage("automaticInsertion") private var automaticInsertion = true
     @State private var requestedAccessibility = false
     @AppStorage("activation") private var activation = Activation.tap
@@ -123,12 +130,17 @@ struct SetupSettings: View {
                 }
             }
             Section("Shortcut") {
-                Toggle("Right ⌘", isOn: $shortcutEnabled)
-                if shortcutEnabled {
+                ShortcutRecorder(setup: setup)
+                if setup.binding != nil {
                     if setup.status.needsInputMonitoring {
-                        Button("Allow Input Monitoring…") {
-                            if !CGRequestListenEventAccess() { openPrivacy("ListenEvent") }
-                            setup.refresh()
+                        LabeledContent {
+                            Button("Allow…") {
+                                if !CGRequestListenEventAccess() { openPrivacy("ListenEvent") }
+                                setup.refresh()
+                            }
+                        } label: {
+                            Text("Input Monitoring")
+                            Text("Use the shortcut in other apps.")
                         }
                     } else if setup.status.shouldTryShortcut && !setup.status.shortcutActive {
                         Text("Reopen Cue to activate the shortcut.").foregroundStyle(.secondary)
@@ -160,9 +172,8 @@ struct SetupSettings: View {
             GeneralSettings(presence: presence)
         }
         .formStyle(.grouped)
-        .frame(width: 440, height: 580)
+        .frame(width: 450, height: 620)
         .onChange(of: automaticInsertion) { setup.refresh() }
-        .onChange(of: shortcutEnabled) { setup.refresh() }
         .onChange(of: activation) { setup.monitor.reset() }
         .onChange(of: doubleTap) { setup.monitor.reset() }
         // System Settings grants access asynchronously, often while Cue is inactive.
