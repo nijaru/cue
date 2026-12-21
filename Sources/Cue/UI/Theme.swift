@@ -20,7 +20,7 @@ struct CueAppIcon: View {
 
             let pulse = NSBezierPath()
             pulse.lineCapStyle = .round
-            for (x, height): (CGFloat, CGFloat) in [(10, 1.6), (13.3, 5.7), (16.6, 1)] {
+            for (x, height): (CGFloat, CGFloat) in [(8.7, 1.6), (12.1, 5.7), (15.5, 1)] {
                 pulse.move(to: NSPoint(x: x, y: 9 - height / 2))
                 pulse.line(to: NSPoint(x: x, y: 9 + height / 2))
             }

@@ -67,7 +67,7 @@ func renderIcon(size: Int) -> CGImage {
     shell.closeSubpath()
     // A dark keyline separates the foreground pulse from the cut edges.
     let pulse = CGMutablePath()
-    let beats: [(CGFloat, CGFloat)] = [(0.559, 0.15), (0.706, 0.345), (0.853, 0.127)]
+    let beats: [(CGFloat, CGFloat)] = [(0.495, 0.15), (0.642, 0.345), (0.789, 0.127)]
     let width: CGFloat = 0.083
     for (x, height) in beats {
         let bar = CGRect(x: x - width / 2, y: 0.5 - height / 2, width: width, height: height)
