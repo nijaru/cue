@@ -9,7 +9,7 @@ public enum CueError: LocalizedError, Equatable {
     public var errorDescription: String? {
         switch self {
         case .missingModel: "The selected speech model is missing or incomplete."
-        case .unsupportedModel: "Choose a complete Cohere Transcribe or Parakeet TDT Core ML folder with its vocabulary."
+        case .unsupportedModel: "Folder doesn’t contain a supported FluidAudio Core ML speech model."
         case .invalidAudio: "Expected a readable, nonempty audio file."
         case .tooLong: "Audio exceeds the current limit of one hour."
         case .truncated: "Recognition reached its token limit. Try a shorter clip."

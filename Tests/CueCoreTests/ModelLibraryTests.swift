@@ -17,11 +17,27 @@ struct ModelLibraryTests {
             ["cohere_encoder_v2.mlmodelc", "cohere_decoder_cache_external_v5.mlmodelc", "cohere_cross_kv.mlmodelc", "vocab.json"],
             ["Preprocessor.mlmodelc", "Decoder.mlmodelc", "JointDecision.mlmodelc", "parakeet_vocab.json"],
             ["Preprocessor.mlmodelc", "Decoder.mlmodelc", "JointDecisionv3.mlmodelc", "EncoderInt4.mlmodelc", "parakeet_vocab.json"],
-            ["Preprocessor.mlmodelc", "Encoder.mlmodelc", "Decoderv2.mlmodelc", "Jointerv2.mlmodelc", "vocab.json"]
+            ["Preprocessor.mlmodelc", "Encoder.mlmodelc", "Decoderv2.mlmodelc", "Jointerv2.mlmodelc", "vocab.json"],
+            ["parakeet_unified_encoder_int8.mlmodelc", "parakeet_unified_decoder.mlmodelc",
+             "parakeet_unified_joint_decision_single_step.mlmodelc", "vocab.json"],
+            ["nemotron_unified_encoder.mlmodelc", "nemotron_unified_decoder.mlmodelc",
+             "nemotron_unified_joint_decision_single_step.mlmodelc", "vocab.json"],
+            ["Preprocessor.mlmodelc", "Projection.mlmodelc", "EncoderInt4.mlmodelc", "DecoderInt4.mlmodelc", "vocab.json"],
+            ["SenseVoicePreprocessor.mlmodelc", "SenseVoiceSmall_int8.mlmodelc", "vocab.json"],
+            ["ParaformerPreprocessor.mlmodelc", "ParaformerEncoder.mlmodelc", "ParaformerCifAlphas.mlmodelc",
+             "ParaformerDecoder.mlmodelc", "vocab.json"],
+            ["coreml/lite_encoder_w48.mlmodelc", "coreml/lite_ctc_head_w48.mlmodelc",
+             "assets/vocab.json", "assets/mel_window.bin", "assets/mel_filterbank.bin"],
+            ["coreml/LFM3-A-C4160-int8b32.mlmodelc", "coreml/LFM3-B-C4160-int8b32.mlmodelc",
+             "coreml/LFM3-Head-int8b32.mlmodelc", "coreml/AudioEncoder-fp16.mlmodelc",
+             "assets/config.json", "assets/tokenizer.json", "assets/embed_tokens.f16.bin"]
         ] {
             let dir = folder.appending(path: UUID().uuidString)
-            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            for name in names { try Data().write(to: dir.appending(path: name)) }
+            for name in names {
+                let target = dir.appending(path: name)
+                try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try Data().write(to: target)
+            }
             #expect(try Set(LocalModel.layout(in: dir)) == Set(names))
         }
     }

@@ -90,7 +90,7 @@ extension SpeechModel {
             let destination = stage.appending(path: path)
             let type = try item.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
             if type.isDirectory == true && type.isSymbolicLink != true {
-                try fm.createDirectory(at: destination, withIntermediateDirectories: false)
+                try fm.createDirectory(at: destination, withIntermediateDirectories: true)
                 let children = try fm.contentsOfDirectory(atPath: item.path).filter { !$0.hasPrefix(".") }
                 try copyInputs(children.map { path + "/" + $0 }, from: source, to: stage, files: &files)
             } else {
@@ -99,6 +99,7 @@ extension SpeechModel {
                 guard try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
                     throw CueError.unsupportedModel
                 }
+                try fm.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try fm.copyItem(at: file, to: destination)
                 let info = try destination.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
                 guard info.isRegularFile == true, let size = info.fileSize else { throw CueError.unsupportedModel }

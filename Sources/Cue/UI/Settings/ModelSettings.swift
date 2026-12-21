@@ -44,25 +44,18 @@ struct ModelSettings: View {
             }
 
             Section {
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Import local model")
-                            .font(.body)
-                        Text("Cohere Transcribe or Parakeet TDT in Core ML format, with vocabulary.")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer(minLength: 8)
+                LabeledContent("Local model") {
                     if operation.task != nil && operation.pending == nil {
-                        ProgressView().controlSize(.small)
-                        Button("Cancel") { operation.task?.cancel() }
-                            .controlSize(.small)
+                        HStack(spacing: 8) {
+                            ProgressView().controlSize(.small)
+                            Button("Cancel") { operation.task?.cancel() }
+                                .controlSize(.small)
+                        }
                     } else {
-                        Button("Import Model…", action: chooseFolder)
+                        Button("Import…", action: chooseFolder)
                             .disabled(busy)
                     }
                 }
-                .padding(.vertical, 2)
                 .listRowBackground(
                     dropTargeted
                         ? RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -76,8 +69,9 @@ struct ModelSettings: View {
             } footer: {
                 if let failure = operation.failure {
                     Label(failure, systemImage: "exclamationmark.triangle.fill")
-                        .font(.callout)
                         .foregroundStyle(.secondary, .orange)
+                } else {
+                    Text("Choose or drop any FluidAudio Core ML speech model folder.")
                 }
             }
         }
@@ -178,8 +172,8 @@ struct ModelSettings: View {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
-        panel.title = "Import Speech Model"
-        panel.message = "Choose a folder containing the compiled Core ML components (.mlmodelc) and vocabulary JSON. Cue checks compatibility and keeps its own copy."
+        panel.title = "Import Model"
+        panel.message = "Choose a FluidAudio-compatible Core ML speech model folder. Cue verifies it and keeps its own copy."
         panel.prompt = "Import"
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
