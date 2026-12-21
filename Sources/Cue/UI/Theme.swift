@@ -24,13 +24,20 @@ struct CueAppIcon: View {
             pulse.lineCapStyle = .round
             let mid = center.x + (innerRadius + outerRadius) / 2
             let spacing: CGFloat = 4
-            for (index, height) in [CGFloat(1.75), 5.6, 1.5].enumerated() {
+            for (index, height) in [CGFloat(2.15), 8, 1.9].enumerated() {
                 let x = mid + CGFloat(index - 1) * spacing
                 pulse.move(to: NSPoint(x: x, y: 9 - height / 2))
                 pulse.line(to: NSPoint(x: x, y: 9 + height / 2))
             }
+            // The template has no accent color, so separate the peak with negative space.
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            context.saveGState()
+            context.setBlendMode(.clear)
+            pulse.lineWidth = 3.8
+            pulse.stroke()
+            context.restoreGState()
             NSColor.black.setStroke()
-            pulse.lineWidth = 2
+            pulse.lineWidth = 2.1
             pulse.stroke()
             return true
         }

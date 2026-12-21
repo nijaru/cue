@@ -73,9 +73,9 @@ func renderIcon(size: Int) -> CGImage {
     let mid = center.x + (innerRadius + outerRadius) / 2
     let spacing: CGFloat = 0.196
     let beats: [(CGFloat, CGFloat)] = [
-        (mid - spacing, 0.174), (mid, small ? 0.344 : 0.369), (mid + spacing, 0.158),
+        (mid - spacing, 0.21), (mid, 0.49), (mid + spacing, 0.19),
     ]
-    let width: CGFloat = 0.096
+    let width: CGFloat = 0.106
     for (x, height) in beats {
         let bar = CGRect(x: x - width / 2, y: 0.5 - height / 2, width: width, height: height)
         pulse.addRoundedRect(in: bar, cornerWidth: width / 2, cornerHeight: width / 2)
@@ -87,6 +87,7 @@ func renderIcon(size: Int) -> CGImage {
           from: CGPoint(x: 0.38, y: 0.74), to: CGPoint(x: 0.605, y: 0.095))
     ctx.restoreGState()
 
+    // Paint the pulse last so its peak crosses the rim without cutting into it.
     ctx.addPath(pulse)
     ctx.clip()
     shade([CGColor(srgbRed: 1, green: 0.43, blue: 0.31, alpha: 1), CGColor(srgbRed: 1, green: 0.16, blue: 0.19, alpha: 1)],
