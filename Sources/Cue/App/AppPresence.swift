@@ -27,6 +27,7 @@ final class AppPresence: NSObject, NSApplicationDelegate {
 
     var placement = Placement(rawValue: UserDefaults.standard.string(forKey: "placement") ?? "") ?? .menuBar {
         didSet {
+            guard placement != oldValue else { return }
             UserDefaults.standard.set(placement.rawValue, forKey: "placement")
             updateDock()
         }

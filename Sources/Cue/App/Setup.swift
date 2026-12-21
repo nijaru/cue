@@ -54,6 +54,7 @@ final class Setup: NSObject {
 
     private(set) var status = SetupStatus()
     private(set) var models = SpeechModel.available
+    private(set) var installedModels: [SpeechModel] = []
     private(set) var microphones: [AVCaptureDevice] = []
     var needsRepair: Set<SpeechModel> = []
     var binding = ShortcutBinding.saved {
@@ -146,6 +147,8 @@ final class Setup: NSObject {
     @objc func refresh() {
         let available = SpeechModel.available
         if available != models { models = available }
+        let installed = available.filter(\.installed)
+        if installed != installedModels { installedModels = installed }
         let model = SpeechModel.selected
         var next = SetupStatus(
             microphone: AVCaptureDevice.authorizationStatus(for: .audio) == .authorized,

@@ -12,7 +12,11 @@ struct Cue: App {
     var body: some Scene {
         MenuBarExtra("Cue", systemImage: setup.dictation.symbol, isInserted: Binding(
             get: { presence.placement.inMenuBar },
-            set: { presence.placement.inMenuBar = $0 }
+            set: {
+                if presence.placement.inMenuBar != $0 {
+                    presence.placement.inMenuBar = $0
+                }
+            }
         )) {
             CueMenu(setup: setup, selection: $selection)
             Divider()
@@ -68,7 +72,7 @@ private struct CueMenu: View {
     @AppStorage("automaticInsertion") private var automaticInsertion = true
 
     private var installedModels: [SpeechModel] {
-        setup.models.filter(\.installed)
+        setup.installedModels
     }
 
     private var activeMicrophoneName: String {
