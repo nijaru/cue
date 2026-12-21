@@ -54,6 +54,7 @@ final class Setup: NSObject {
 
     private(set) var status = SetupStatus()
     private(set) var models = SpeechModel.available
+    private(set) var microphones: [AVCaptureDevice] = []
     var needsRepair: Set<SpeechModel> = []
     var binding = ShortcutBinding.saved {
         didSet {
@@ -79,6 +80,13 @@ final class Setup: NSObject {
         for name in [NSApplication.didBecomeActiveNotification, NSMenu.didBeginTrackingNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: name, object: nil)
         }
+        for name in [AVCaptureDevice.wasConnectedNotification, AVCaptureDevice.wasDisconnectedNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(refreshMicrophones), name: name, object: nil)
+        }
+    }
+
+    @objc private func refreshMicrophones() {
+        microphones = Microphone.devices()
     }
 
     @objc private func terminate() {
@@ -137,6 +145,7 @@ final class Setup: NSObject {
     @objc func refresh() {
         let available = SpeechModel.available
         if available != models { models = available }
+        microphones = Microphone.devices()
         let model = SpeechModel.selected
         var next = SetupStatus(
             microphone: AVCaptureDevice.authorizationStatus(for: .audio) == .authorized,

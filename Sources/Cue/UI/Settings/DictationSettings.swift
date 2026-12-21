@@ -67,7 +67,7 @@ struct DictationSettings: View {
 
             Section("Recording") {
                 if setup.status.microphone {
-                    MicrophonePicker()
+                    MicrophonePicker(devices: setup.microphones)
                 }
                 FeedbackSettings()
             }
@@ -104,8 +104,8 @@ struct DictationSettings: View {
 }
 
 private struct MicrophonePicker: View {
+    let devices: [AVCaptureDevice]
     @AppStorage("microphoneUID") private var selection = ""
-    @State private var devices: [AVCaptureDevice] = []
 
     var body: some View {
         Picker("Microphone", selection: $selection) {
@@ -117,13 +117,6 @@ private struct MicrophonePicker: View {
             if !selection.isEmpty && !devices.contains(where: { $0.uniqueID == selection }) {
                 Text("Unavailable").tag(selection)
             }
-        }
-        .onAppear { devices = Microphone.devices() }
-        .onReceive(NotificationCenter.default.publisher(for: AVCaptureDevice.wasConnectedNotification)) { _ in
-            devices = Microphone.devices()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: AVCaptureDevice.wasDisconnectedNotification)) { _ in
-            devices = Microphone.devices()
         }
     }
 }

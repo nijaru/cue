@@ -65,9 +65,18 @@ private struct CueMenu: View {
     var appMenu = false
     @Environment(\.openSettings) private var openSettings
     @AppStorage("microphoneUID") private var microphoneUID = ""
+    @AppStorage("automaticInsertion") private var automaticInsertion = true
 
     private var installedModels: [SpeechModel] {
         setup.models.filter(\.installed)
+    }
+
+    private var activeMicrophoneName: String {
+        guard !microphoneUID.isEmpty,
+              let device = setup.microphones.first(where: { $0.uniqueID == microphoneUID }) else {
+            return "Automatic"
+        }
+        return device.localizedName
     }
 
     private var startLabel: String {
@@ -116,27 +125,31 @@ private struct CueMenu: View {
             }
         }
 
-        if !appMenu && (installedModels.count > 1 || setup.status.microphone) {
+        if !appMenu {
             Divider()
-            if installedModels.count > 1 {
-                Menu("Model: \(setup.status.model.name)") {
-                    ForEach(installedModels, id: \.rawValue) { model in
-                        Button {
-                            setup.selectModel(model)
-                        } label: {
-                            if model == setup.status.model {
-                                Label(model.name, systemImage: "checkmark")
-                            } else {
-                                Text(model.name)
-                            }
+            Menu("Model: \(setup.status.model.name)") {
+                ForEach(installedModels, id: \.rawValue) { model in
+                    Button {
+                        setup.selectModel(model)
+                    } label: {
+                        if model == setup.status.model {
+                            Label(model.name, systemImage: "checkmark")
+                        } else {
+                            Text(model.name)
                         }
-                        .disabled(setup.modelOperation.task != nil || dictation.session.phase != .idle)
                     }
+                    .disabled(setup.modelOperation.task != nil || dictation.session.phase != .idle)
+                }
+                if !installedModels.isEmpty { Divider() }
+                Button("Manage Models…") {
+                    setup.page = .models
+                    openSettings()
+                    NSApp.activate()
                 }
             }
             if setup.status.microphone {
-                let devices = Microphone.devices()
-                Menu("Microphone") {
+                let devices = setup.microphones
+                Menu("Microphone: \(activeMicrophoneName)") {
                     Button {
                         microphoneUID = ""
                     } label: {
@@ -159,6 +172,11 @@ private struct CueMenu: View {
                         }
                     }
                 }
+            }
+            if setup.status.accessibility {
+                Toggle("Auto-insert", isOn: $automaticInsertion)
+                    .disabled(dictation.session.phase != .idle)
+                    .onChange(of: automaticInsertion) { setup.refresh() }
             }
         }
     }
