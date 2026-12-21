@@ -107,6 +107,14 @@ struct TextInsertionTests {
         #expect(f.copies.isEmpty && f.pastes.isEmpty)
     }
 
+    @Test func localizedPasteRequiresOneExactMenuMatch() {
+        #expect(TextInsertion.pasteIndex(menu: "Édition", items: [nil, "Coller", "Coller et adapter le style"]) == 1)
+        #expect(TextInsertion.pasteIndex(menu: "編集", items: ["ペースト"]) == 0)
+        #expect(TextInsertion.pasteIndex(menu: "Edit", items: ["Paste", "Paste"]) == nil)
+        #expect(TextInsertion.pasteIndex(menu: "Edit", items: ["Paste and Run"]) == nil)
+        #expect(TextInsertion.pasteIndex(menu: "Tools", items: ["Paste"]) == nil)
+    }
+
     @Test func unsupportedDirectWriteUsesPasteOnce() {
         let f = Fixture()
         #expect(f.insertion.insert("hello", into: f.insertion.target()) == nil)

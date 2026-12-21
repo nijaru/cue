@@ -67,15 +67,13 @@ enum LocalModel {
             let models = try SenseVoiceModels.load(from: folder, precision: precision)
             let manager = SenseVoiceManager(models: models)
             return { samples, _ in
-                try Task.checkCancellation()
-                return try await manager.transcribe(audio: samples)
+                try await Transcription.windowed(samples) { try await manager.transcribe(audio: $0) }
             }
         case .paraformer(let precision):
             let models = try ParaformerModels.load(from: folder, precision: precision)
             let manager = ParaformerManager(models: models)
             return { samples, _ in
-                try Task.checkCancellation()
-                return try await manager.transcribe(audio: samples)
+                try await Transcription.windowed(samples) { try await manager.transcribe(audio: $0) }
             }
         case .nemotronLite:
             let models = try NemotronTranscribeLiteModels.load(from: folder)

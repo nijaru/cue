@@ -5,12 +5,12 @@ import Testing
 /// Exercises the live PCM path with installed Nano, without opening an audio device.
 @Test(.timeLimit(.minutes(2)), .enabled(if: ProcessInfo.processInfo.environment["CUE_TEST_NANO"] == "1"))
 func nanoPreservesInstructionsAcrossPauses() async throws {
-    func speak(_ phrase: String) throws -> [Float] {
+    func speak(_ phrase: String, voice: String = "Samantha") throws -> [Float] {
         let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID()).aiff")
         defer { try? FileManager.default.removeItem(at: url) }
         let speech = Process()
         speech.executableURL = URL(fileURLWithPath: "/usr/bin/say")
-        speech.arguments = ["-v", "Samantha", "-r", "145", "-o", url.path, phrase]
+        speech.arguments = ["-v", voice, "-r", "145", "-o", url.path, phrase]
         try speech.run()
         speech.waitUntilExit()
         try #require(speech.terminationStatus == 0)
@@ -36,6 +36,15 @@ func nanoPreservesInstructionsAcrossPauses() async throws {
     #expect(try await words(quiet + noise + phrase) == expected + expected)
     let pause = Array(repeating: noise, count: 9).flatMap { $0 }
     #expect(try await words(phrase + pause + phrase) == expected + expected)
+
+    // Request language changes must not require reloading the resident recognizer.
+    if ProcessInfo.processInfo.environment["CUE_TEST_FRENCH"] == "1" {
+        let french = try speak("Ne redémarre pas le serveur. Vérifie les journaux avant de continuer.", voice: "Thomas")
+        for code: String? in ["fr", nil] {
+            let text = try await Transcription.transcribe(samples: french, model: .nano, language: code)
+            #expect(text.lowercased().contains("ne redémarre pas le serveur"))
+        }
+    }
 
     // Nearly identical steps previously collapsed at overlapping window boundaries.
     let steps = (1...10).map {

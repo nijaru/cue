@@ -213,17 +213,37 @@ final class TextInsertion {
         return (value as! AXUIElement)
     }
 
+    // Exact title pairs only. A shortcut alone could invoke a different command.
+    private static let pasteTitles = [
+        "Edit": "Paste", "Bearbeiten": "Einsetzen", "Édition": "Coller",
+        "Edición": "Pegar", "Editar": "Colar",
+        "Modifica": "Incolla", "Wijzig": "Plak", "Edycja": "Wklej",
+        "編集": "ペースト", "编辑": "粘贴", "編輯": "貼上", "편집": "붙여넣기",
+    ]
+
+    static func pasteIndex(menu: String, items: [String?]) -> Int? {
+        guard let title = pasteTitles[menu] else { return nil }
+        let matches = items.indices.filter { items[$0] == title }
+        return matches.count == 1 ? matches.first : nil
+    }
+
     // Address the editor's own Paste command. Don't send global keys or Return.
     private static func pasteItem(in app: AXUIElement) -> AXUIElement? {
         func children(_ item: AXUIElement) -> [AXUIElement] {
             attribute(item, kAXChildrenAttribute) as? [AXUIElement] ?? []
         }
-        guard let bar = child(app, kAXMenuBarAttribute),
-              let edit = children(bar).first(where: { attribute($0, kAXTitleAttribute) as? String == "Edit" }),
-              let menu = children(edit).first else { return nil }
-        return children(menu).first { item in
-            attribute(item, kAXTitleAttribute) as? String == "Paste"
-                && attribute(item, kAXEnabledAttribute) as? Bool == true
+        guard let bar = child(app, kAXMenuBarAttribute) else { return nil }
+        let menus = children(bar).compactMap { item -> (AXUIElement, String)? in
+            guard let title = attribute(item, kAXTitleAttribute) as? String,
+                  pasteTitles[title] != nil else { return nil }
+            return (item, title)
         }
+        guard menus.count == 1, let (edit, title) = menus.first,
+              let menu = children(edit).first else { return nil }
+        let items = children(menu)
+        let titles = items.map { attribute($0, kAXTitleAttribute) as? String }
+        guard let index = pasteIndex(menu: title, items: titles),
+              attribute(items[index], kAXEnabledAttribute) as? Bool == true else { return nil }
+        return items[index]
     }
 }
