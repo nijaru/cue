@@ -31,6 +31,10 @@ final class AppPresence: NSObject, NSApplicationDelegate, ObservableObject {
 
     func applicationDidFinishLaunching(_ notification: Notification) { updateDock() }
 
+    // Dismissing the dictation pill can close the last window. The shortcut
+    // and menu bar must keep working until the user explicitly quits.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         if windows.isEmpty { reopen?() }
         return true

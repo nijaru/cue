@@ -89,6 +89,8 @@ The script doesn't create certificates or change trust settings.
   stop icon without moving focus. Speak and tap once to transcribe.
   Press Escape during capture or processing to discard instead. Verify
   Copy Last still offers the prior successful result after cancellation.
+  With all other Cue windows closed, dictate twice in a row. Dismissing
+  the pill after the first take must not quit Cue or disable its shortcut.
 - In a scratch TextEdit document, check insertion and selection replacement.
   Change focus to a second document before stopping: neither document
   should change. Check the result was copied. Try Paste Last in the second
