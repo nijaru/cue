@@ -1,10 +1,10 @@
 # Cue
 
-Dictate into the app you’re using, or transcribe an audio file from the menu bar or terminal. Cue runs on Apple Silicon Macs with macOS 15 or later. Once you download a model, transcription works offline.
+Cue is a macOS menu bar app for local dictation. It also includes a command-line tool for transcribing audio files.
 
 ## Get started
 
-Cue is currently available from source. With Swift 6 or later installed, run these commands from the repository:
+Requires an Apple Silicon Mac running macOS 15 or later and Swift 6 or later. Build from the repository root:
 
 ```sh
 sh Scripts/build-app.sh
