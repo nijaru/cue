@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The controls accept a first click without activating Cue or taking editor focus.
+/// A nonactivating panel keeps the destination editor focused, even on Stop.
 @MainActor
 final class DictationPanel {
     private var panel: NSPanel?
@@ -10,17 +10,20 @@ final class DictationPanel {
         dismissal?.cancel()
         let idle = dictation.session.phase == .idle
         if idle && dictation.message == nil {
-            hide()
+            panel?.orderOut(nil)
+            panel = nil
             return
         }
-        if panel == nil { show(dictation) }
-        guard let panel, let screen = panel.screen ?? NSScreen.main else { return }
-        let width: CGFloat = idle ? 338 : 192
+        guard let screen = panel?.screen ?? NSScreen.main ?? NSScreen.screens.first else { return }
         let visible = screen.visibleFrame
-        panel.ignoresMouseEvents = idle
-        panel.setFrame(NSRect(x: visible.midX - width / 2, y: visible.minY + 20,
-                              width: width, height: idle ? 64 : 52), display: true)
-        panel.orderFrontRegardless()
+        let size = idle ? CGSize(width: 360, height: 88) : CGSize(width: 240, height: 76)
+        let frame = NSRect(x: visible.midX - size.width / 2, y: visible.minY + 12,
+                           width: size.width, height: size.height)
+        let window = panel ?? makePanel(frame, dictation: dictation)
+        panel = window
+        window.ignoresMouseEvents = idle
+        window.setFrame(frame, display: true)
+        window.orderFrontRegardless()
         if idle {
             dismissal = Task {
                 try? await Task.sleep(for: .seconds(3))
@@ -29,10 +32,9 @@ final class DictationPanel {
         }
     }
 
-    private func show(_ dictation: LiveDictation) {
-        let screen = NSScreen.main ?? NSScreen.screens.first
-        let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
-                            backing: .buffered, defer: false, screen: screen)
+    private func makePanel(_ frame: NSRect, dictation: LiveDictation) -> NSPanel {
+        let panel = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
+                            backing: .buffered, defer: false)
         panel.backgroundColor = .clear
         panel.isOpaque = false
         panel.hasShadow = false
@@ -43,12 +45,7 @@ final class DictationPanel {
         let view = IndicatorHost(rootView: DictationIndicator(dictation: dictation))
         view.sizingOptions = []
         panel.contentView = view
-        self.panel = panel
-    }
-
-    private func hide() {
-        panel?.orderOut(nil)
-        panel = nil
+        return panel
     }
 }
 
@@ -60,59 +57,95 @@ private struct DictationIndicator: View {
     let dictation: LiveDictation
 
     var body: some View {
-        HStack(spacing: 9) {
-            if dictation.session.phase != .idle {
-                Button { dictation.send(.cancel) } label: {
-                    Image(systemName: "xmark").font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.75)).frame(width: 26, height: 28)
-                        .contentShape(Rectangle())
+        switch dictation.session.phase {
+        case .recording(let id):
+            if let start = dictation.startedAt {
+                TimelineView(.periodic(from: start, by: 0.04)) { context in
+                    let elapsed = max(0, Int(context.date.timeIntervalSince(start)))
+                    Meter(state: .recording(dictation.waveform, elapsed), cancel: cancel) { dictation.stop(id) }
                 }
-                .help("Discard")
-                .accessibilityLabel("Discard")
+            } else {
+                Meter(state: .starting, cancel: cancel)
             }
-            switch dictation.session.phase {
-            case .recording(let id):
-                if let start = dictation.startedAt {
-                    TimelineView(.periodic(from: start, by: 0.04)) { context in
-                        HStack(spacing: 9) {
-                            HStack(spacing: 1) {
-                                let peaks = dictation.waveform
-                                ForEach(peaks.indices, id: \.self) { index in
-                                    Capsule().frame(width: 2, height: 3 + 18 * peaks[index])
-                                }
-                            }
-                            .accessibilityHidden(true)
-                            let seconds = max(0, Int(context.date.timeIntervalSince(start)))
-                            Text(String(format: "%d:%02d", seconds / 60, seconds % 60))
-                                .monospacedDigit()
-                        }
-                    }
-                    Button { dictation.stop(id) } label: {
-                        RoundedRectangle(cornerRadius: 3).fill(.white).frame(width: 10, height: 10)
-                            .frame(width: 24, height: 24).background(.red, in: Circle())
-                    }
-                    .help("Stop and transcribe")
-                    .accessibilityLabel("Stop and transcribe")
-                } else {
-                    Text("Starting…")
-                    ProgressView().controlSize(.small)
+        case .processing:
+            Meter(state: .processing, cancel: cancel)
+        case .idle:
+            if let message = dictation.message { Meter(state: .notice(message), cancel: {}) }
+        }
+    }
+
+    private func cancel() { dictation.send(.cancel) }
+}
+
+private struct Meter: View {
+    enum State {
+        case starting, recording([Double], Int), processing, notice(String)
+    }
+
+    let state: State
+    let cancel: () -> Void
+    var stop: () -> Void = {}
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Group {
+            if case .notice(let message) = state {
+                HStack(spacing: 8) {
+                    Image(systemName: "info.circle").foregroundStyle(.white.opacity(0.72))
+                    Text(message).lineLimit(3).fixedSize(horizontal: false, vertical: true)
                 }
-            case .processing:
-                Text("Transcribing…")
-                ProgressView().controlSize(.small)
-            case .idle:
-                Text(dictation.message ?? "").lineLimit(2).multilineTextAlignment(.center)
+                .padding(.horizontal, 16).padding(.vertical, 11)
+                .fixedSize(horizontal: false, vertical: true)
+            } else {
+                HStack(spacing: 0) {
+                    Button(action: cancel) {
+                        Image(systemName: "xmark").font(.system(size: 11, weight: .semibold))
+                            .frame(width: 30, height: 30).background(.white.opacity(0.10), in: Circle())
+                    }
+                    .help("Discard").accessibilityLabel("Discard")
+                    switch state {
+                    case .recording(let levels, let elapsed):
+                        HStack(spacing: 1.5) {
+                            ForEach(levels.indices, id: \.self) { i in
+                                Capsule().frame(width: 2, height: 3 + 21 * levels[i])
+                                    .opacity(0.48 + 0.52 * min(1, levels[i] * 3))
+                            }
+                        }
+                        .accessibilityHidden(true)
+                        .frame(maxWidth: .infinity)
+                        Text(String(format: "%d:%02d", elapsed / 60, elapsed % 60))
+                            .fontWeight(.medium).monospacedDigit().padding(.trailing, 12)
+                        Button(action: stop) {
+                            RoundedRectangle(cornerRadius: 2).frame(width: 11, height: 11)
+                                .frame(width: 30, height: 30)
+                                .background(Color(red: 0.98, green: 0.27, blue: 0.25), in: Circle())
+                        }
+                        .help("Stop and transcribe").accessibilityLabel("Stop and transcribe")
+                    case .starting, .processing:
+                        Text(status).frame(maxWidth: .infinity)
+                        Image(systemName: "circle.dotted")
+                            .symbolEffect(.rotate, options: .repeating, isActive: !reduceMotion)
+                            .font(.system(size: 17, weight: .semibold)).foregroundStyle(.white.opacity(0.72))
+                            .frame(width: 30)
+                    case .notice: EmptyView()
+                    }
+                }
+                .padding(.horizontal, 7).frame(width: 208, height: 44)
             }
         }
         .buttonStyle(.plain)
-        .font(.system(size: 12, weight: .medium))
+        .font(.system(size: 13, weight: .regular))
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
-        .padding(.leading, 6).padding(.trailing, 9)
-        .frame(minHeight: 38)
-        .background(Color(white: 0.1).opacity(0.97), in: Capsule())
-        .overlay(Capsule().strokeBorder(.white.opacity(0.16)))
-        .shadow(color: .black.opacity(0.22), radius: 4, y: 2)
+        .background(Color(white: 0.105), in: RoundedRectangle(cornerRadius: 22))
+        .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(.white.opacity(0.16)))
+        .shadow(color: .black.opacity(0.24), radius: 7, y: 3)
+        .padding(.horizontal, 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var status: String {
+        if case .starting = state { return "Starting…" }
+        return "Transcribing…"
     }
 }

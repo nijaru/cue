@@ -3,6 +3,14 @@ import Foundation
 import Testing
 @testable import CueCore
 
+@Test func shortOrSilentTakesSkipRecognition() async throws {
+    let click = [Float](repeating: 0.5, count: 1_600)
+    let silence = [Float](repeating: 0.0001, count: 32_000)
+    #expect(try await Transcription.transcribe(samples: click) == "")
+    #expect(try await Transcription.transcribe(samples: silence) == "")
+    await #expect(throws: CueError.invalidAudio) { try await Transcription.transcribe(samples: []) }
+}
+
 @Test func resamplesMultiWindowFile() throws {
     let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID()).wav")
     defer { try? FileManager.default.removeItem(at: url) }

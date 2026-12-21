@@ -39,8 +39,12 @@ public enum Transcription {
 
     /// Input is mono, 16 kHz floating-point PCM, just like decoded files.
     public static func transcribe(samples: [Float]) async throws -> String {
-        try requireModel()
+        try Task.checkCancellation()
         guard !samples.isEmpty else { throw CueError.invalidAudio }
+        // Skip accidental releases and silence before even loading Core ML.
+        // Don't impose a minimum duration on imported files.
+        guard samples.count >= 2_400, !CoherePipeline.isEffectivelySilent(samples[...]) else { return "" }
+        try requireModel()
         return try await recognize(samples)
     }
 
