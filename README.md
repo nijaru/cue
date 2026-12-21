@@ -1,59 +1,40 @@
 # Cue
 
-On-device dictation for Apple Silicon Macs. Requires macOS 15 or later and Swift 6.
+Dictate into the app you’re using, or transcribe an audio file from the menu bar or terminal. Cue runs on Apple Silicon Macs with macOS 15 or later. Once you download a model, transcription works offline.
 
-Cue provides a menu bar app and a standalone CLI that share one local speech model library. All audio capture and transcription stay on your Mac.
+## Get started
 
-## Build & Run
+Cue is currently available from source. With Swift 6 or later installed, run these commands from the repository:
 
 ```sh
-swift test
 sh Scripts/build-app.sh
 open .build/Cue.app
 ```
 
-`Scripts/build-app.sh` signs with `CUE_SIGN_IDENTITY` if set, otherwise a local `Cue Local Development` certificate if available, falling back to ad hoc signing (which can reset macOS permissions between builds). Set `CUE_BUILD_CONFIG=release` for a release bundle.
+1. Download **Nano** in Cue’s settings. You can switch models later.
+2. Allow **Microphone** for recording and **Accessibility** for text insertion and the Return and Escape controls. If macOS asks for **Input Monitoring**, enable it for the global shortcut.
+3. Put the cursor in a text field. Double-tap **Right ⌘**, wait for the waveform, then speak.
 
-On first launch, **Dictation** opens if setup is incomplete. Download Nano, or choose another model. Allow microphone access when you're ready to dictate. No model downloads automatically.
+| While dictating | Action |
+| --- | --- |
+| Return or keypad Enter | Finish and insert the text without submitting it |
+| Right ⌘ once | Finish with the default shortcut |
+| Escape | Discard the recording or cancel transcription |
+| Hover over the waveform | Show Stop and Discard |
 
-Optional offline integration tests use installed models and synthetic speech. Enable only the models you've installed:
+Return and Escape work without modifiers. With Input Monitoring alone, those keys still go to the foreground app. Use the waveform controls instead.
 
-```sh
-CUE_TEST_NANO=1 swift test
-CUE_TEST_FULL=1 swift test --filter fullPreservesInstructionsAcrossPauses
-CUE_TEST_ULTRA=1 swift test --filter failedUltraSwitch  # requires Nano too
-```
+In **Settings → Dictation**, change the shortcut or choose Tap, Hold, or Both. In Hold mode, release the shortcut to finish.
 
-## Dictation
+## Where the text goes
 
-- **Default shortcut:** double-tap Right ⌘ (configurable in **Settings → Dictation** to Tap, Hold, or Both with a left or right modifier, function key, or key combination).
-- **Escape** discards an active recording or transcription.
-- **Hover** over the floating waveform pill to reveal Stop and Discard controls.
-- **Insert at Cursor:** turn off to copy text instead. When enabled, Cue replaces the selection in the original focused editor when supported, falling back to the editor's **Edit → Paste** command or the clipboard without simulating keystrokes. Consecutive takes in the same editor insert a separating space automatically.
-- **Recovery:** **Copy Last** and **Paste Last** keep the most recent result in memory without writing a transcript archive.
-- **Audio:** Automatic input prefers a non-Bluetooth microphone when the system default is a headset. Optional volume lowering and a microphone-ready sound are configurable in **Settings → Dictation**.
+Cue inserts the transcript into the editor where you started. It can replace a selection or use the editor’s Paste command. Turn off **Insert at Cursor** to copy instead. If insertion doesn’t work, use **Copy Last** or **Paste Last** from the menu bar.
 
-### Optional cleanup
+Audio and transcription stay on your Mac. Cue keeps the latest dictation in memory, not a transcript history. Text copied to the clipboard is available to other apps.
 
-**Settings → Dictation → Cleanup** removes fillers and tidies punctuation in English live dictation. It’s off by default. Enabling it requires a separate [Emberon-2](https://huggingface.co/PromethicLabs/Emberon-2) download (200 MB). Disable it to keep the model without running it, or remove it in **Models**.
+## Choosing a model
 
-Cue uses the original transcript if cleanup fails, takes longer than 600 ms, or changes words beyond the allowed filler and capitalization edits. Cleanup can’t tell background speech from your voice. File transcription and the CLI skip it.
-
-### Permissions
-
-Missing permissions appear at the top of **Settings → Dictation**:
-
-- **Microphone** — required for live dictation.
-- **Accessibility** — enables automatic text insertion and Paste Last (and may also authorize the global shortcut).
-- **Input Monitoring** — enables the global shortcut in other apps when Accessibility alone does not.
-
-For Accessibility or Input Monitoring, click **Allow…**, drag the Cue icon from the floating panel into System Settings, then enable it. File transcription and the CLI need none of these permissions.
-
-## Models
-
-Built-in models (shared between the app and CLI under `~/Library/Application Support/Cue/Models/`):
-
-All three use [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) with Q4_K_M GGUF weights.
+Start with Nano. Try Full for accuracy or Ultra for speed. The app and CLI share downloads and the selected model.
 
 | Model | ID | Download |
 | --- | --- | ---: |
@@ -65,22 +46,22 @@ All three detect language automatically. Both Cohere models also support an expl
 
 Choose or drop a compatible GGUF speech model in **Settings → Models**, or import it with the CLI. Cue tests offline transcription before adding the file. Identical files share one entry. Removing a model deletes only Cue’s copy.
 
-## CLI
+**Cleanup** is optional for English live dictation. It uses [Emberon-2](https://huggingface.co/PromethicLabs/Emberon-2) (200 MB) to remove fillers and tidy punctuation. It’s off by default. Cue keeps the original if cleanup times out or changes words beyond limited capitalization and filler edits.
+
+## Transcribe a file
+
+Choose a recording from Cue’s menu or run the CLI without opening the app. Neither requires microphone or Accessibility access.
 
 ```sh
 swift build --product cue
-.build/debug/cue models list
-.build/debug/cue models install nano    # or ultra, full
-.build/debug/cue models select nano
-.build/debug/cue models import /path/to/model.gguf
-.build/debug/cue models remove <id>
-.build/debug/cue transcribe recording.m4a > transcript.txt
-.build/debug/cue transcribe --model nano --language en recording.m4a
-# Overrides apply to this file only. Defaults: selected model, automatic language.
+.build/debug/cue models install nano
+.build/debug/cue transcribe --model nano recording.m4a > transcript.txt
 ```
 
-Text goes to stdout, diagnostics to stderr, and failures exit nonzero. Keep `CTranscribe.framework` alongside the CLI executable if moving it out of the build folder.
+Run `.build/debug/cue --help` for model management and language options. If you move the executable, keep `CTranscribe.framework` beside it.
 
-## License
+## Development and licensing
+
+See [building and testing](DEVELOPMENT.md). Cue uses [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) for speech recognition and [llama.cpp](https://github.com/ggml-org/llama.cpp) for cleanup.
 
 Cue is [MIT licensed](LICENSE). The app includes notices for transcribe.cpp, its dependencies, and llama.cpp. Emberon-2 uses the [LFM Open License](https://huggingface.co/PromethicLabs/Emberon-2#license--attribution), which has commercial revenue restrictions. Model weights are downloaded separately and subject to the terms on their model cards.
