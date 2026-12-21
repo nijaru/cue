@@ -1,5 +1,6 @@
 import AVFoundation
 import CueCore
+import FloatingPermissions
 import SwiftUI
 
 extension SpeechModel {
@@ -13,7 +14,7 @@ extension SpeechModel {
 struct DictationSettings: View {
     @AppStorage("dictationLanguage") private var language = "auto"
     @Bindable var setup: Setup
-    let guide: PermissionGuide
+    @State private var guide: FloatingPermissionsController?
     @State private var showingPermissions = false
     @State private var requestedAccessibility = false
     @AppStorage("automaticInsertion") private var automaticInsertion = true
@@ -34,7 +35,7 @@ struct DictationSettings: View {
                     permissionRow("Accessibility", purpose: "Use shortcuts, insert text and handle Return and Escape",
                                   granted: setup.status.accessibility, settings: requestedAccessibility) {
                         if requestedAccessibility {
-                            guide.open()
+                            openGuide()
                         } else {
                             requestedAccessibility = true
                             let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
@@ -119,12 +120,21 @@ struct DictationSettings: View {
         .onChange(of: activation) { setup.monitor.reset() }
         .onChange(of: doubleTap) { setup.monitor.reset() }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didActivateApplicationNotification)) { note in
-            guard requestedAccessibility, !setup.status.accessibility,
+            guard requestedAccessibility, guide == nil, !setup.status.accessibility,
                   let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
                   app.bundleIdentifier == "com.apple.systempreferences" else { return }
-            guide.show()
+            openGuide()
         }
-        .onDisappear { guide.dismiss() }
+        .onDisappear {
+            guide?.closePanel()
+            guide = nil
+        }
+    }
+
+    private func openGuide() {
+        let controller = guide ?? FloatingPermissionsController()
+        guide = controller
+        controller.authorize(pane: .accessibility)
     }
 
     private var modelSetup: some View {

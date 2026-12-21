@@ -1,6 +1,6 @@
 # Building Cue
 
-Use Swift 6 or later on an Apple Silicon Mac running macOS 15 or later. SwiftPM downloads the pinned transcribe.cpp and llama.cpp frameworks on the first build.
+Use Swift 6.3 or later on an Apple Silicon Mac running macOS 15 or later. SwiftPM resolves the pinned dependencies on the first build. FloatingPermissions handles the Accessibility guide in the app. Swift Argument Parser is linked only into the CLI.
 
 ```sh
 swift test

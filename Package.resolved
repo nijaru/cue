@@ -1,0 +1,24 @@
+{
+  "originHash" : "7e25e19a5280bd4fcab055e4cb88eeb5b17086da6b58a529cbf5cac5ae1b8abe",
+  "pins" : [
+    {
+      "identity" : "floatingpermissions",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/flewgg/FloatingPermissions.git",
+      "state" : {
+        "revision" : "5e5fd7c7e04c793f3662aa3dc98fe8e2d2e0acc6",
+        "version" : "0.2.1"
+      }
+    },
+    {
+      "identity" : "swift-argument-parser",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/apple/swift-argument-parser.git",
+      "state" : {
+        "revision" : "6a52f3251125d74daf04fcbd5e6f08a75d074382",
+        "version" : "1.8.2"
+      }
+    }
+  ],
+  "version" : 3
+}

@@ -36,6 +36,7 @@ cp Resources/AppIcon.icns Resources/Signal.svg "$app/Contents/Resources/"
 licenses="$app/Contents/Resources/Licenses"
 mkdir -p "$licenses/transcribe.cpp"
 cp LICENSE Resources/llama-LICENSE "$licenses/"
+cp .build/checkouts/FloatingPermissions/LICENSE "$licenses/FloatingPermissions-LICENSE"
 cp .build/artifacts/*/Sparkle/LICENSE "$licenses/Sparkle-LICENSE"
 cp .build/artifacts/*/CTranscribe/TranscribeCpp.xcframework/LICENSE* "$licenses/transcribe.cpp/"
 

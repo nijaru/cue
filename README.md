@@ -4,7 +4,7 @@ Cue is a menu bar app for offline dictation on macOS. It can also transcribe aud
 
 ## Installation
 
-Cue requires an Apple Silicon Mac running macOS 15 or later. Build from source with Swift 6 or later:
+Cue requires an Apple Silicon Mac running macOS 15 or later. Build from source with Swift 6.3 or later:
 
 ```sh
 git clone https://github.com/nijaru/cue.git
@@ -55,7 +55,7 @@ swift build --product cue
 .build/debug/cue transcribe --model nano recording.m4a > transcript.txt
 ```
 
-Omit `--model` to use the model selected in the app. Run `.build/debug/cue --help` for all commands.
+Omit `--model` to use the model selected in the app. Use `cue transcribe --help` or `cue models --help` for command details. Generate shell completions with `cue --generate-completion-script zsh` (also supports `bash` and `fish`).
 
 ## Development
 

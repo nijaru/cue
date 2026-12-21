@@ -23,6 +23,7 @@ plutil -insert SUAllowsAutomaticUpdates -bool YES "$plist"
 # Share the app's speech framework with the command-line executable.
 swift build -c release --product cue -Xlinker -rpath -Xlinker '@executable_path/../Frameworks'
 mkdir -p "$app/Contents/Helpers"
+cp .build/checkouts/swift-argument-parser/LICENSE.txt "$app/Contents/Resources/Licenses/swift-argument-parser-LICENSE"
 cli="$app/Contents/Helpers/cue"
 cp "$(swift build -c release --show-bin-path)/cue" "$cli"
 otool -l "$cli" | awk '/cmd LC_RPATH/ { getline; getline; sub(/^ *path /, ""); sub(/ \(offset .*/, ""); print }' | while read -r path; do
@@ -42,7 +43,17 @@ for resource in Signal.svg AppIcon.icns; do
     cmp "Resources/$resource" "$check/Contents/Resources/$resource"
 done
 ln -s "$PWD/$check/Contents/Helpers/cue" "$stage/check/cue"
-"$stage/check/cue" --help
+cue="$stage/check/cue"
+"$cue" --help
+"$cue" models --help
+"$cue" --generate-completion-script zsh > "$stage/cue.zsh"
+test -s "$stage/cue.zsh"
+# Invalid options must not contaminate redirected transcript output.
+if "$cue" transcribe --model nano --model ultra sample.wav > "$stage/stdout" 2> "$stage/stderr"; then
+    exit 1
+fi
+test ! -s "$stage/stdout"
+grep -q 'at most once' "$stage/stderr"
 mkdir -p .build/dist
 # Never pair a rebuilt archive with an earlier signature.
 rm -f .build/dist/appcast.xml

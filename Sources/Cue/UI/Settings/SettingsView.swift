@@ -3,7 +3,6 @@ import SwiftUI
 struct SettingsView: View {
     @Bindable var setup: Setup
     let presence: AppPresence
-    @State private var guide = PermissionGuide()
 
     var body: some View {
         HStack(spacing: 0) {
@@ -31,7 +30,7 @@ struct SettingsView: View {
                 case .general:
                     GeneralSettings(presence: presence, updates: setup.updates)
                 case .dictation:
-                    DictationSettings(setup: setup, guide: guide)
+                    DictationSettings(setup: setup)
                 case .models:
                     ModelSettings(setup: setup)
                 }
@@ -39,8 +38,6 @@ struct SettingsView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(width: 620, height: 450)
-        .onChange(of: setup.status) { guide.refresh(setup.status) }
-        .onDisappear { guide.dismiss() }
         // System Settings grants access asynchronously, often while Cue is inactive.
         .task(id: setup.status.needsPermissions || (setup.status.shouldTryShortcut && !setup.status.shortcutActive)) {
             guard setup.status.needsPermissions || (setup.status.shouldTryShortcut && !setup.status.shortcutActive) else { return }

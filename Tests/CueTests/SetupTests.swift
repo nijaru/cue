@@ -1,4 +1,3 @@
-import AppKit
 import Testing
 @testable import Cue
 
@@ -49,41 +48,6 @@ import Testing
     #expect(!status.shouldTryShortcut)
     status.shortcutEnabled = false
     #expect(status.canRecord)
-}
-
-@MainActor @Test func permissionIconOwnsTheDragInsteadOfThePanel() throws {
-    _ = NSApplication.shared
-    let panel = PermissionGuide.makePanel {}
-    #expect(!panel.isMovable)
-    #expect(!panel.isMovableByWindowBackground)
-    let content = try #require(panel.contentView)
-    content.layoutSubtreeIfNeeded()
-    func findIcon(_ view: NSView) -> PermissionDragIcon? {
-        if let icon = view as? PermissionDragIcon { return icon }
-        for child in view.subviews {
-            if let icon = findIcon(child) { return icon }
-        }
-        return nil
-    }
-    let icon = try #require(findIcon(content))
-    #expect(!icon.mouseDownCanMoveWindow)
-    let center = NSPoint(x: icon.bounds.midX, y: icon.bounds.midY)
-    #expect(content.hitTest(icon.convert(center, to: content.superview)) === icon)
-}
-
-@Test func permissionCardStaysBesideSettingsOnItsDisplay() {
-    let screen = CGRect(x: -1440, y: 32, width: 1440, height: 900)
-    let size = CGSize(width: 256, height: 210)
-    let window = CGRect(x: -1100, y: 120, width: 720, height: 660)
-    let right = PermissionGuide.placement(size: size, window: window, screen: screen)
-    #expect(right.minX == window.maxX + 4)
-    #expect(right.midY == window.midY)
-    let moved = window.offsetBy(dx: 320, dy: 0)
-    let left = PermissionGuide.placement(size: size, window: moved, screen: screen)
-    #expect(left.maxX == moved.minX - 4)
-    #expect(screen.contains(left))
-    let narrow = PermissionGuide.placement(size: size, window: screen, screen: screen)
-    #expect(narrow.minX == screen.minX)
 }
 
 @Test func dockPresenceFollowsWindowsInMenuBarMode() {

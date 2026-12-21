@@ -8,8 +8,12 @@ let package = Package(
         .executable(name: "CueApp", targets: ["Cue"]),
         .executable(name: "cue", targets: ["CueCLI"]),
     ],
+    dependencies: [
+        .package(url: "https://github.com/flewgg/FloatingPermissions.git", exact: "0.2.1"),
+        .package(url: "https://github.com/apple/swift-argument-parser.git", exact: "1.8.2"),
+    ],
     targets: [
-        .executableTarget(name: "Cue", dependencies: ["CueCore", "llama", "Sparkle"]),
+        .executableTarget(name: "Cue", dependencies: ["CueCore", "llama", "Sparkle", "FloatingPermissions"]),
         .binaryTarget(
             name: "Sparkle",
             url: "https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip",
@@ -26,7 +30,9 @@ let package = Package(
             checksum: "f28118bb9223a5165319fff039af5ba0c8d645b55840ea9644c7d9ca88363ccd"
         ),
         .target(name: "CueCore", dependencies: ["CTranscribe"]),
-        .executableTarget(name: "CueCLI", dependencies: ["CueCore"]),
+        .executableTarget(name: "CueCLI", dependencies: [
+            "CueCore", .product(name: "ArgumentParser", package: "swift-argument-parser"),
+        ]),
         .testTarget(name: "CueCoreTests", dependencies: ["CueCore"]),
         .testTarget(name: "CueTests", dependencies: ["Cue"]),
     ]
