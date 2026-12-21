@@ -82,7 +82,7 @@ struct CleanupToggle: View {
             if let error = settings.error {
                 Text(error).foregroundStyle(.red)
             } else {
-                Text("Removes fillers and tidies punctuation in English dictation. Adds a short delay.")
+                Text("Adjusts punctuation and removes fillers like “um” from English dictation.")
             }
         }
         .confirmationDialog("Enable Cleanup?", isPresented: $confirm, titleVisibility: .visible) {
