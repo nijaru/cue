@@ -24,6 +24,21 @@ final class Recording: Sendable {
     let end = AsyncThrowingStream<Void, Error>.makeStream()
     let ready: @MainActor @Sendable () -> Void
 
+    // A device can stop delivering buffers without disconnecting. Silent audio
+    // still advances the sample count; never time out a pause in speech.
+    func watchProgress(wait: @Sendable () async throws -> Void = {
+        try await Task.sleep(for: .seconds(3))
+    }) async throws {
+        var previous = 0
+        while true {
+            try await wait()
+            try Task.checkCancellation()
+            let count = samples.withLock { $0.count }
+            guard count > previous else { interrupt(); return }
+            previous = count
+        }
+    }
+
     func stop() { end.continuation.finish() }
     func interrupt() { end.continuation.finish(throwing: CaptureError.interrupted) }
 }
@@ -112,11 +127,8 @@ actor Microphone {
         session.startRunning()
         try Task.checkCancellation()
         guard session.isRunning else { throw CaptureError.interrupted }
-        let startup = Task {
-            try await Task.sleep(for: .seconds(3))
-            if take.samples.withLock({ $0.isEmpty }) { take.interrupt() }
-        }
-        defer { startup.cancel() }
+        let watchdog = Task { try await take.watchProgress() }
+        defer { watchdog.cancel() }
         for try await _ in take.end.stream {}
         try Task.checkCancellation()
         session.stopRunning()
