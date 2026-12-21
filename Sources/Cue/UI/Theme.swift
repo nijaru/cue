@@ -11,16 +11,20 @@ struct CueAppIcon: View {
     static let menuBar: NSImage = {
         let mark = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
             let center = NSPoint(x: 7.4, y: 9)
+            let outerRadius: CGFloat = 7
+            let innerRadius: CGFloat = 2.75
             let shell = NSBezierPath()
-            shell.appendArc(withCenter: center, radius: 7, startAngle: 45, endAngle: 315)
-            shell.appendArc(withCenter: center, radius: 2.75, startAngle: 302, endAngle: 58, clockwise: true)
+            shell.appendArc(withCenter: center, radius: outerRadius, startAngle: 45, endAngle: 315)
+            shell.appendArc(withCenter: center, radius: innerRadius, startAngle: 302, endAngle: 58, clockwise: true)
             shell.close()
             NSColor.black.setFill()
             shell.fill()
 
             let pulse = NSBezierPath()
             pulse.lineCapStyle = .round
-            for (x, height): (CGFloat, CGFloat) in [(9.5, 1), (12.9, 4.2), (16.3, 0.8)] {
+            let mid = center.x + (innerRadius + outerRadius) / 2
+            let spacing: CGFloat = 3.4
+            for (x, height): (CGFloat, CGFloat) in [(mid - spacing, 1), (mid, 3.9), (mid + spacing, 0.8)] {
                 pulse.move(to: NSPoint(x: x, y: 9 - height / 2))
                 pulse.line(to: NSPoint(x: x, y: 9 + height / 2))
             }
