@@ -16,14 +16,15 @@ extension Shortcut.Input {
 
 @MainActor
 final class ShortcutMonitor: NSObject, ObservableObject {
-    let session = DictationSession()
+    private let dictation: LiveDictation
     @Published private(set) var enabled = false
     @Published private(set) var unavailable = false
     private var tap: CFMachPort?
     private var timer: Timer?
     private var missingRelease = false
 
-    override init() {
+    init(dictation: LiveDictation) {
+        self.dictation = dictation
         super.init()
         let center = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.willSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
@@ -33,7 +34,7 @@ final class ShortcutMonitor: NSObject, ObservableObject {
 
     @objc func reset() {
         let defaults = UserDefaults.standard
-        session.reset(shortcut: Shortcut(
+        dictation.reset(shortcut: Shortcut(
             activation: defaults.string(forKey: "activation").flatMap(Activation.init) ?? .tap,
             doubleTap: defaults.object(forKey: "doubleTap") as? Bool ?? true
         ))
@@ -85,11 +86,8 @@ final class ShortcutMonitor: NSObject, ObservableObject {
     }
 
     private func send(_ input: Shortcut.Input, at time: Double) {
-        if let take = session.receive(input, at: time) {
-            // The indicator prototype has no audio to process yet.
-            session.finish(take) {}
-        }
-        if !session.expectsDown {
+        dictation.send(input, at: time)
+        if !dictation.session.expectsDown {
             timer?.invalidate()
             timer = nil
         } else if timer == nil {

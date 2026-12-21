@@ -2,9 +2,9 @@
 
 Local dictation for macOS. Requires macOS 15 or later and Swift 6.
 
-The menu bar app and CLI transcribe local English audio files. The
-right Command shortcut still controls an indicator, not the microphone.
-Shortcut monitoring starts off on every launch.
+The menu bar app and CLI transcribe local English audio files. The app
+also has experimental microphone dictation. Shortcut monitoring starts
+off on every launch.
 
 ## Development
 
@@ -13,6 +13,19 @@ swift test
 sh Scripts/build-app.sh
 open .build/Cue.app
 ```
+
+## Live dictation
+
+Install Nano first (see File transcription). Choose **Allow Microphone…**
+in Cue’s menu, then **Start Dictation**. Wait for the stop icon before
+speaking. Choose **Stop Dictation** and wait for processing to finish.
+**Copy Last** copies the most recent successful dictation. Cue holds it
+in memory until replaced or the app quits. It doesn't insert text yet.
+
+Cue requests the default input unless it’s Bluetooth, then prefers a
+built-in microphone or another non-Bluetooth input. It won't start if
+only Bluetooth inputs are available. Check the microphone indicator
+turns off on stop or discard, including during transcription.
 
 ## Manual shortcut check
 
@@ -24,12 +37,14 @@ identity for repeat builds. Permissions may reset when ad hoc builds change.
 
 - Open Settings from the menu. Check that Cue has no Dock icon.
 - Focus TextEdit. Double-tap right Command. The waveform should become a
-  stop icon without moving focus. Tap once or press Escape to reset it.
+  stop icon without moving focus. Speak and tap once to transcribe.
+  Press Escape during capture or processing to discard instead. Verify
+  Copy Last still offers the prior successful result after cancellation.
 - Try left Command, both Commands, Command-C, Command-Tab and Command-click.
   None should toggle the indicator, even after one right Command tap.
 - In Settings, try Tap with Double-tap off, Hold, and Both. Hold should
-  light the indicator after about 250 ms and clear it on release. A chord
-  after that delay should cancel it. Both also accepts the configured taps.
+  start capture after about 250 ms and stop on release. A chord after
+  that delay should discard the take. Both also accepts the configured taps.
 - Check sleep/wake during a hold and verify the next gesture still works.
 
 ## File transcription

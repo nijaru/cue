@@ -15,6 +15,7 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>LSMinimumSystemVersion</key><string>15.0</string>
     <key>LSUIElement</key><true/>
+    <key>NSMicrophoneUsageDescription</key><string>Cue records speech for on-device dictation when you start a recording.</string>
 </dict>
 </plist>
 PLIST

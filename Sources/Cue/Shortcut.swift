@@ -1,5 +1,5 @@
 struct Shortcut {
-    enum Input { case down, up, chord, cancel, tick }
+    enum Input { case down, up, chord, cancel, tick, toggle }
     enum Action { case start, stop, discard }
     private enum State {
         case idle, waiting(Double), pressed(Double), held, latched, stopping(Double)
@@ -25,6 +25,15 @@ struct Shortcut {
     // Monotonic seconds. Provisional thresholds for the interaction test.
     mutating func receive(_ input: Input, at time: Double) -> Action? {
         switch input {
+        case .toggle:
+            switch state {
+            case .held, .latched, .stopping:
+                state = .idle
+                return .stop
+            default:
+                state = .latched
+                return .start
+            }
         case .cancel, .chord:
             let previous = state
             state = .idle

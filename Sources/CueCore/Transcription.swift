@@ -33,10 +33,24 @@ public enum Transcription {
     }
 
     public static func transcribe(file: URL) async throws -> String {
-        let dir = Nano.directory
-        guard Nano.installed(at: dir) else { throw CueError.missingModel }
-        let samples = try decode(file)
+        try requireModel()
+        return try await recognize(decode(file))
+    }
+
+    /// Input is mono, 16 kHz floating-point PCM, just like decoded files.
+    public static func transcribe(samples: [Float]) async throws -> String {
+        try requireModel()
+        guard !samples.isEmpty else { throw CueError.invalidAudio }
+        return try await recognize(samples)
+    }
+
+    public static func requireModel() throws {
+        guard Nano.installed(at: Nano.directory) else { throw CueError.missingModel }
+    }
+
+    private static func recognize(_ samples: [Float]) async throws -> String {
         try Task.checkCancellation()
+        let dir = Nano.directory
         let models = try await CoherePipeline.loadModels(
             encoderDir: dir, decoderDir: dir, vocabDir: dir, model: .transcribe2Nano,
             decoderVariant: .v5Int8, wordTimestamps: false)

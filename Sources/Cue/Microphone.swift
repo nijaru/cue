@@ -1,0 +1,126 @@
+import AVFoundation
+import CoreAudio
+import CueCore
+import Synchronization
+
+/// One stop signal per take. Ending the stream wakes the recorder on stop,
+/// interruption or task cancellation, even if the device emits no more buffers.
+struct Recording: Sendable {
+    let end = AsyncThrowingStream<Void, Error>.makeStream()
+    let ready: @MainActor @Sendable () -> Void
+
+    func stop() { end.continuation.finish() }
+    func interrupt() { end.continuation.finish(throwing: CaptureError.interrupted) }
+}
+
+enum CaptureError: LocalizedError {
+    case permission, noDevice, interrupted, noSamples, limit
+
+    var errorDescription: String? {
+        switch self {
+        case .permission: "Allow microphone access in System Settings → Privacy & Security."
+        case .noDevice: "No non-Bluetooth microphone available."
+        case .interrupted: "Microphone capture interrupted."
+        case .noSamples: "No audio captured."
+        case .limit: "Recording reached the one-hour limit."
+        }
+    }
+}
+
+/// Input-only AVFoundation capture. Never change the system default device.
+actor Microphone {
+    static func automaticInput(_ transports: [Int32], preferred: Int?) -> Int? {
+        let available = transports.indices.filter { index in
+            let transport = UInt32(bitPattern: transports[index])
+            return transport != kAudioDeviceTransportTypeBluetooth
+                && transport != kAudioDeviceTransportTypeBluetoothLE
+        }
+        if let preferred, available.contains(preferred) { return preferred }
+        return available.first { UInt32(bitPattern: transports[$0]) == kAudioDeviceTransportTypeBuiltIn }
+            ?? available.first
+    }
+
+    func record(_ take: Recording) async throws -> [Float] {
+        try Task.checkCancellation()
+        try Transcription.requireModel()
+        guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else {
+            throw CaptureError.permission
+        }
+        let devices = AVCaptureDevice.DiscoverySession(
+            deviceTypes: [.microphone, .external], mediaType: .audio, position: .unspecified
+        ).devices.filter { $0.isConnected && !$0.isSuspended }
+        let preferred = AVCaptureDevice.default(for: .audio)?.uniqueID
+        guard let index = Self.automaticInput(devices.map(\.transportType),
+            preferred: devices.firstIndex { $0.uniqueID == preferred }) else { throw CaptureError.noDevice }
+        let device = devices[index]
+        let input = try AVCaptureDeviceInput(device: device)
+        let session = AVCaptureSession()
+        let output = AVCaptureAudioDataOutput()
+        guard session.canAddInput(input) else { throw CaptureError.interrupted }
+        session.addInput(input)
+        guard session.canAddOutput(output) else { throw CaptureError.interrupted }
+        session.addOutput(output)
+        output.audioSettings = [
+            AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16_000, AVNumberOfChannelsKey: 1,
+            AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsBigEndianKey: false,
+        ]
+        let sink = SampleSink(take: take)
+        let queue = DispatchQueue(label: "Cue.Microphone", qos: .userInitiated)
+        output.setSampleBufferDelegate(sink, queue: queue)
+        let center = NotificationCenter.default
+        let observers = [
+            center.addObserver(forName: AVCaptureSession.runtimeErrorNotification, object: session, queue: nil) { _ in take.interrupt() },
+            center.addObserver(forName: AVCaptureSession.didStopRunningNotification, object: session, queue: nil) { _ in take.interrupt() },
+            center.addObserver(forName: AVCaptureDevice.wasDisconnectedNotification, object: device, queue: nil) { _ in take.interrupt() },
+        ]
+        defer {
+            observers.forEach(center.removeObserver)
+            if session.isRunning { session.stopRunning() }
+            output.setSampleBufferDelegate(nil, queue: nil)
+        }
+        try Task.checkCancellation()
+        session.startRunning()
+        guard session.isRunning else { throw CaptureError.interrupted }
+        let startup = Task {
+            try await Task.sleep(for: .seconds(3))
+            if sink.samples.withLock({ $0.isEmpty }) { take.interrupt() }
+        }
+        defer { startup.cancel() }
+        for try await _ in take.end.stream {}
+        try Task.checkCancellation()
+        session.stopRunning()
+        let samples = queue.sync { sink.samples.withLock { $0 } }
+        guard !samples.isEmpty else { throw CaptureError.noSamples }
+        return samples
+    }
+}
+
+private final class SampleSink: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate, Sendable {
+    let samples = Mutex<[Float]>([])
+    let take: Recording
+
+    init(take: Recording) { self.take = take }
+
+    func captureOutput(_ output: AVCaptureOutput, didOutput buffer: CMSampleBuffer,
+                       from connection: AVCaptureConnection) {
+        let count = buffer.numSamples
+        guard count > 0, let format = buffer.formatDescription?.audioStreamBasicDescription,
+              format.mSampleRate == 16_000, format.mChannelsPerFrame == 1,
+              format.mBytesPerFrame == 4, format.mFormatFlags & kAudioFormatFlagIsFloat != 0,
+              let block = buffer.dataBuffer else { take.interrupt(); return }
+        samples.withLock { samples in
+            guard samples.count + count <= 3600 * 16_000 else {
+                take.end.continuation.finish(throwing: CaptureError.limit)
+                return
+            }
+            let start = samples.count
+            samples.append(contentsOf: repeatElement(0, count: count))
+            let status = samples.withUnsafeMutableBytes { bytes in
+                CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: count * 4,
+                                           destination: bytes.baseAddress!.advanced(by: start * 4))
+            }
+            guard status == noErr else { take.interrupt(); return }
+            if start == 0 { Task { @MainActor [take] in take.ready() } }
+        }
+    }
+}

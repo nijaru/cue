@@ -1,0 +1,89 @@
+import CoreAudio
+import Testing
+@testable import Cue
+
+@MainActor
+struct LiveDictationTests {
+    @Test func automaticInputAvoidsHeadsets() {
+        let bluetooth = Int32(kAudioDeviceTransportTypeBluetooth)
+        let le = Int32(kAudioDeviceTransportTypeBluetoothLE)
+        let usb = Int32(kAudioDeviceTransportTypeUSB)
+        let builtIn = Int32(kAudioDeviceTransportTypeBuiltIn)
+        let devices = [bluetooth, usb, builtIn]
+        #expect(Microphone.automaticInput(devices, preferred: 0) == 2)
+        #expect(Microphone.automaticInput(devices, preferred: 1) == 1)
+        #expect(Microphone.automaticInput([le, usb], preferred: 0) == 1)
+        #expect(Microphone.automaticInput([bluetooth, le], preferred: 0) == nil)
+    }
+
+    @Test func menuAndShortcutShareCapture() async throws {
+        let started = AsyncStream<Void>.makeStream()
+        let live = LiveDictation(record: { take in
+            await take.ready()
+            started.continuation.yield()
+            for try await _ in take.end.stream {}
+            return [0.5]
+        }, recognize: { samples in
+            #expect(samples == [0.5])
+            return " hello "
+        })
+        live.send(.toggle)
+        var events = started.stream.makeAsyncIterator()
+        _ = await events.next()
+        #expect(live.ready)
+        live.send(.down, at: 1)
+        live.send(.up, at: 1.1)
+        #expect(!live.ready)
+        await live.work?.value
+        #expect(live.session.phase == .idle)
+        #expect(live.last == "hello")
+
+        live.send(.toggle)
+        _ = await events.next()
+        let recording = try #require(live.work)
+        live.send(.cancel)
+        await recording.value
+        #expect(recording.isCancelled)
+        #expect(live.last == "hello")
+        #expect(live.message == nil)
+    }
+
+    @Test func cancelWhileRecognizingSuppressesResult() async throws {
+        let progress = AsyncStream<Void>.makeStream()
+        let live = LiveDictation(record: { take in
+            await take.ready()
+            progress.continuation.yield()
+            for try await _ in take.end.stream {}
+            return [0.1]
+        }, recognize: { _ in
+            progress.continuation.yield()
+            try? await Task.sleep(for: .seconds(5))
+            return "stale"
+        })
+        var events = progress.stream.makeAsyncIterator()
+        live.send(.toggle)
+        _ = await events.next()
+        live.send(.toggle)
+        _ = await events.next()
+        let processing = try #require(live.work)
+        live.send(.cancel)
+        await processing.value
+        #expect(live.last == nil)
+        #expect(live.session.phase == .idle)
+    }
+
+    @Test func interruptedTakeCanRestart() async {
+        let live = LiveDictation(record: { take in
+            take.interrupt()
+            for try await _ in take.end.stream {}
+            return []
+        }, recognize: { _ in Issue.record("Recognized interrupted audio"); return "" })
+        live.send(.toggle)
+        await live.work?.value
+        #expect(live.session.phase == .idle)
+        #expect(live.message != nil)
+        live.send(.toggle)
+        #expect(live.session.recording)
+        live.send(.cancel)
+    }
+}

@@ -1,12 +1,22 @@
+import AVFoundation
 import SwiftUI
 
 @main
 struct Cue: App {
-    @StateObject private var monitor = ShortcutMonitor()
+    @StateObject private var monitor: ShortcutMonitor
+    private let dictation: LiveDictation
+
+    init() {
+        let dictation = LiveDictation()
+        self.dictation = dictation
+        _monitor = StateObject(wrappedValue: ShortcutMonitor(dictation: dictation))
+    }
     @State private var selection: AudioFileSelection?
 
     var body: some Scene {
-        MenuBarExtra("Cue", systemImage: monitor.session.recording ? "stop.circle.fill" : "waveform") {
+        MenuBarExtra("Cue", systemImage: dictation.symbol) {
+            DictationMenu(dictation: dictation)
+            Divider()
             FileTranscriptionButton(selection: $selection)
             Divider()
             Button(monitor.enabled ? "Disable Shortcut" : "Enable Shortcut") { monitor.toggle() }
@@ -36,6 +46,43 @@ struct Cue: App {
         Settings {
             ShortcutSettings(monitor: monitor)
         }
+    }
+}
+
+private struct DictationMenu: View {
+    let dictation: LiveDictation
+    @State private var authorization = AVCaptureDevice.authorizationStatus(for: .audio)
+
+    var body: some View {
+        Group {
+            switch dictation.session.phase {
+            case .idle:
+                if Bundle.main.object(forInfoDictionaryKey: "NSMicrophoneUsageDescription") == nil {
+                    Text("Launch Cue.app for microphone access.")
+                } else if authorization == .notDetermined {
+                    Button("Allow Microphone…") {
+                        Task {
+                            _ = await AVCaptureDevice.requestAccess(for: .audio)
+                            authorization = AVCaptureDevice.authorizationStatus(for: .audio)
+                        }
+                    }
+                } else {
+                    Button("Start Dictation") { dictation.send(.toggle) }
+                }
+                if let message = dictation.message { Text(message) }
+            case .recording:
+                Button("Stop Dictation") { dictation.send(.toggle) }
+                Button("Discard") { dictation.send(.cancel) }
+            case .processing:
+                Button("Cancel Transcription") { dictation.send(.cancel) }
+            }
+        }
+        Button("Copy Last") {
+            guard let text = dictation.last else { return }
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+        }
+        .disabled(dictation.last == nil)
     }
 }
 
