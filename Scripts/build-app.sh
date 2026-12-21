@@ -32,7 +32,7 @@ done
 # Preserve Sparkle's vendor signatures, including its nested helpers.
 ditto "$bin/Sparkle.framework" "$app/Contents/Frameworks/Sparkle.framework"
 cp Resources/Info.plist "$app/Contents/Info.plist"
-cp Resources/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
+cp Resources/AppIcon.icns Resources/Signal.svg "$app/Contents/Resources/"
 licenses="$app/Contents/Resources/Licenses"
 mkdir -p "$licenses/transcribe.cpp"
 cp LICENSE Resources/llama-LICENSE "$licenses/"
@@ -60,7 +60,7 @@ if [ -n "${CUE_PACKAGE_DIR:-}" ]; then
 fi
 
 # Replace individual files rather than moving an open app or rewriting mapped pages.
-for file in Frameworks Resources/Licenses Info.plist Resources/AppIcon.icns _CodeSignature/CodeResources MacOS/Cue; do
+for file in Frameworks Resources/Licenses Info.plist Resources/AppIcon.icns Resources/Signal.svg _CodeSignature/CodeResources MacOS/Cue; do
     target=".build/Cue.app/Contents/$file"
     mkdir -p "$(dirname "$target")"
     if [ -d "$target" ]; then mv "$target" "$stage/previous-${file##*/}"; fi

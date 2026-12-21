@@ -7,40 +7,12 @@ enum CueColor {
 
 struct CueAppIcon: View {
     let size: CGFloat
-    // Draw at menu-bar scale rather than reducing the square Dock artwork.
     static let menuBar: NSImage = {
-        let mark = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
-            let center = NSPoint(x: 7.5, y: 9)
-            let outerRadius: CGFloat = 6.5
-            let innerRadius: CGFloat = 2.5
-            let shell = NSBezierPath()
-            shell.appendArc(withCenter: center, radius: outerRadius, startAngle: 51, endAngle: 309)
-            shell.appendArc(withCenter: center, radius: innerRadius, startAngle: 298, endAngle: 62, clockwise: true)
-            shell.close()
-            NSColor.black.setFill()
-            shell.fill()
-
-            let pulse = NSBezierPath()
-            pulse.lineCapStyle = .round
-            let mid = center.x + (innerRadius + outerRadius) / 2
-            let spacing: CGFloat = 4
-            for (index, height) in [CGFloat(2.15), 8, 1.9].enumerated() {
-                let x = mid + CGFloat(index - 1) * spacing
-                pulse.move(to: NSPoint(x: x, y: 9 - height / 2))
-                pulse.line(to: NSPoint(x: x, y: 9 + height / 2))
-            }
-            // The template has no accent color, so separate the peak with negative space.
-            guard let context = NSGraphicsContext.current?.cgContext else { return false }
-            context.saveGState()
-            context.setBlendMode(.clear)
-            pulse.lineWidth = 3.8
-            pulse.stroke()
-            context.restoreGState()
-            NSColor.black.setStroke()
-            pulse.lineWidth = 2.1
-            pulse.stroke()
-            return true
+        guard let url = Bundle.main.url(forResource: "Signal", withExtension: "svg"),
+              let mark = NSImage(contentsOf: url) else {
+            return NSImage(systemSymbolName: "waveform", accessibilityDescription: "Cue")!
         }
+        mark.size = NSSize(width: 18, height: 18)
         mark.isTemplate = true
         return mark
     }()

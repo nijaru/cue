@@ -3,7 +3,9 @@ import AppKit
 import CoreGraphics
 import Foundation
 
-// Renders the Cue macOS app icon at all iconset resolutions and compiles AppIcon.icns.
+guard let signal = NSImage(contentsOfFile: "Resources/Signal.svg") else {
+    fatalError("Missing or unreadable Resources/Signal.svg")
+}
 func renderIcon(size: Int) -> CGImage {
     let s = CGFloat(size)
     let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
@@ -53,51 +55,12 @@ func renderIcon(size: Int) -> CGImage {
     ctx.setLineWidth(body.width * 0.009)
     ctx.setStrokeColor(CGColor(gray: 1, alpha: 0.14))
     ctx.strokePath()
-    ctx.translateBy(x: inset, y: inset)
-    ctx.scaleBy(x: body.width, y: body.height)
-
-    // A pipe cross-section with a narrow radial opening.
-    let center = CGPoint(x: 0.425, y: 0.5)
-    let angle = CGFloat(35) * .pi / 180
-    let inner = CGFloat(30) * .pi / 180
-    let outerRadius: CGFloat = 0.323
-    let innerRadius: CGFloat = 0.132
-    let shell = CGMutablePath()
-    shell.addArc(center: center, radius: outerRadius, startAngle: angle, endAngle: 2 * .pi - angle, clockwise: false)
-    shell.addArc(center: center, radius: innerRadius, startAngle: 2 * .pi - inner, endAngle: inner, clockwise: true)
-    shell.closeSubpath()
-
-    let pulse = CGMutablePath()
-    // Tighten the pulse around the ring’s centerline.
-    let mid = center.x + (innerRadius + outerRadius) / 2
-    let spacing: CGFloat = 0.195
-    let beats: [(CGFloat, CGFloat)] = [
-        (mid - spacing, 0.19), (mid, 0.47), (mid + spacing, 0.18),
-    ]
-    let width: CGFloat = 0.106
-    for (x, height) in beats {
-        let bar = CGRect(x: x - width / 2, y: 0.5 - height / 2, width: width, height: height)
-        pulse.addRoundedRect(in: bar, cornerWidth: width / 2, cornerHeight: width / 2)
-    }
-    ctx.saveGState()
-    ctx.addPath(shell)
-    ctx.clip()
-    shade([CGColor(gray: 1, alpha: 1), CGColor(gray: 0.98, alpha: 1), CGColor(gray: 0.82, alpha: 1)],
-          from: CGPoint(x: 0.38, y: 0.74), to: CGPoint(x: 0.605, y: 0.095))
-    ctx.restoreGState()
-
-    // Cast the pulse shadow on the rim before shading the bars.
-    ctx.saveGState()
-    ctx.setShadow(offset: CGSize(width: 0, height: -s * 0.012), blur: s * 0.025,
-                  color: CGColor(gray: 0, alpha: 0.65))
-    ctx.addPath(pulse)
-    ctx.setFillColor(CGColor(srgbRed: 1, green: 0.22, blue: 0.2, alpha: 1))
-    ctx.fillPath()
-    ctx.restoreGState()
-    ctx.addPath(pulse)
-    ctx.clip()
-    shade([CGColor(srgbRed: 1, green: 0.43, blue: 0.31, alpha: 1), CGColor(srgbRed: 1, green: 0.16, blue: 0.19, alpha: 1)],
-          from: CGPoint(x: 0, y: 0.66), to: CGPoint(x: 0, y: 0.34))
+    // Use the same vector artwork as the menu bar, at 116/164 of the tile.
+    let padding = body.width * 24 / 164
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
+    signal.draw(in: body.insetBy(dx: padding, dy: padding))
+    NSGraphicsContext.restoreGraphicsState()
     ctx.restoreGState()
 
     return ctx.makeImage()!
