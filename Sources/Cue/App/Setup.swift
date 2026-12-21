@@ -84,7 +84,6 @@ final class Setup: NSObject {
         }
         pressure.resume()
         observeDictation()
-        refreshMicrophones()
         refresh()
         let workspace = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification] {
@@ -101,7 +100,8 @@ final class Setup: NSObject {
 
     @objc private func refreshMicrophones() {
         let next = Microphone.devices()
-        if next.map(\.uniqueID) != microphones.map(\.uniqueID) {
+        // A reconnected device can keep its UID but have a new capture object.
+        if !next.elementsEqual(microphones, by: { $0 === $1 }) {
             microphones = next
         }
     }
@@ -197,6 +197,7 @@ final class Setup: NSObject {
             modelInstalled: installed.contains(model), model: model,
             shortcutEnabled: binding != nil && !editingShortcut
         )
+        if next.microphone && !status.microphone { refreshMicrophones() }
         // Menu-started takes also need Escape and Return without a bound shortcut.
         let controls = next.accessibility && next.canRecord && !editingShortcut
         if dictation.session.phase == .idle || editingShortcut || !(next.accessibility || next.inputMonitoring) {

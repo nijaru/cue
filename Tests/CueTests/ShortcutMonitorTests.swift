@@ -25,6 +25,21 @@ struct ShortcutMonitorTests {
         monitor = ShortcutMonitor(dictation: live, runLoop: nil, isDown: { [key] in key.down && $0 == .standard })
     }
 
+    @Test func sleepResetDiscardsTheTakeAndAllowsANewRecording() async {
+        var events = started.stream.makeAsyncIterator()
+        live.send(.toggle)
+        _ = await events.next()
+        let interrupted = live.work
+        monitor.reset() // Same handler as sleep and session deactivation.
+        await interrupted?.value
+        #expect(live.session.phase == .idle)
+        #expect(live.last == nil)
+        live.send(.toggle)
+        _ = await events.next()
+        #expect(live.session.recording)
+        live.send(.cancel)
+    }
+
     @Test func escapeOwnsOnlyItsPress() {
         #expect(!monitor.receive(.keyDown, code: kVK_Escape, flags: [], at: 0))
         live.send(.toggle)

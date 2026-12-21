@@ -119,11 +119,8 @@ struct DictationSettings: View {
         .onChange(of: automaticInsertion) { setup.refresh() }
         .onChange(of: activation) { setup.monitor.reset() }
         .onChange(of: doubleTap) { setup.monitor.reset() }
-        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didActivateApplicationNotification)) { note in
-            guard requestedAccessibility, guide == nil, !setup.status.accessibility,
-                  let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
-                  app.bundleIdentifier == "com.apple.systempreferences" else { return }
-            openGuide()
+        .onChange(of: setup.status.accessibility) { _, granted in
+            if granted { requestedAccessibility = false }
         }
         .onDisappear {
             guide?.closePanel()
