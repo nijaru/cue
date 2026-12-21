@@ -25,6 +25,45 @@ struct ShortcutMonitorTests {
         monitor = ShortcutMonitor(dictation: live, runLoop: nil, isDown: { [key] in key.down && $0 == .standard })
     }
 
+    @Test func escapeOwnsOnlyItsPress() {
+        #expect(!monitor.receive(.keyDown, code: kVK_Escape, flags: [], at: 0))
+        live.send(.toggle)
+        #expect(!monitor.receive(.keyDown, code: kVK_Escape, flags: .maskShift, at: 1))
+        #expect(!monitor.receive(.keyDown, code: kVK_Escape, flags: [], at: 2, filtering: false))
+        #expect(live.session.recording)
+        #expect(monitor.receive(.keyDown, code: kVK_Escape, flags: [], at: 3))
+        #expect(live.session.phase == .idle)
+        #expect(monitor.receive(.keyDown, code: kVK_Escape, flags: [], at: 4, repeated: true))
+        #expect(monitor.receive(.keyUp, code: kVK_Escape, flags: .maskCommand, at: 5))
+        #expect(!monitor.receive(.keyUp, code: kVK_Escape, flags: [], at: 6))
+    }
+
+    @Test func returnFinishesOnceAndNeverSubmits() async {
+        live.send(.toggle)
+        var events = started.stream.makeAsyncIterator()
+        _ = await events.next()
+        #expect(!monitor.receive(.keyDown, code: kVK_Return, flags: .maskShift, at: 1))
+        #expect(!monitor.receive(.keyDown, code: kVK_Return, flags: [], at: 2, repeated: true))
+        #expect(live.session.recording)
+        #expect(monitor.receive(.keyDown, code: kVK_Return, flags: [], at: 3))
+        await live.work?.value
+        #expect(live.last == "finished")
+        #expect(monitor.receive(.keyDown, code: kVK_Return, flags: [], at: 4, repeated: true))
+        #expect(monitor.receive(.keyUp, code: kVK_Return, flags: [], at: 5))
+        #expect(!monitor.receive(.keyDown, code: kVK_Return, flags: [], at: 6))
+    }
+
+    @Test func escapeCancelsProcessingAfterKeypadEnter() async {
+        live.send(.toggle)
+        var events = started.stream.makeAsyncIterator()
+        _ = await events.next()
+        #expect(monitor.receive(.keyDown, code: kVK_ANSI_KeypadEnter, flags: .maskNumericPad, at: 1))
+        #expect(!live.session.recording)
+        #expect(monitor.receive(.keyDown, code: kVK_Escape, flags: [], at: 2))
+        #expect(live.session.phase == .idle)
+        #expect(live.last == nil)
+    }
+
     private func press() {
         monitor.receive(.flagsChanged, code: kVK_RightCommand, flags: .maskCommand, at: 0)
         monitor.checkPress(at: 0.24)

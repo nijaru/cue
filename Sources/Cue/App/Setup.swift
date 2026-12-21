@@ -122,6 +122,8 @@ final class Setup: NSObject {
                 self.observeDictation()
                 if self.dictation.ready { self.feedback.start() } else { self.feedback.stop() }
                 self.panel.update(self.dictation)
+                // Permission changes during a take defer tap replacement until idle.
+                if self.dictation.session.phase == .idle { self.refresh() }
             }
         }
     }
@@ -188,9 +190,10 @@ final class Setup: NSObject {
             modelInstalled: installed.contains(model), model: model,
             shortcutEnabled: binding != nil && !editingShortcut
         )
-        // Accessibility can authorize the listen-only tap without a separate grant.
-        if dictation.session.phase == .idle || !next.shortcutEnabled || !(next.accessibility || next.inputMonitoring) {
-            monitor.setEnabled(next.shouldTryShortcut)
+        // Menu-started takes also need Escape and Return without a bound shortcut.
+        let controls = next.accessibility && next.canRecord && !editingShortcut
+        if dictation.session.phase == .idle || editingShortcut || !(next.accessibility || next.inputMonitoring) {
+            monitor.setEnabled(controls || next.shouldTryShortcut, filtering: controls)
         }
         next.shortcutActive = monitor.enabled
         dictation.automaticInsertion = next.accessibility

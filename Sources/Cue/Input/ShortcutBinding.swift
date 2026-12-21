@@ -76,7 +76,6 @@ struct ShortcutBinding: Equatable, Codable {
         case .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel: return .pointer
         default: break
         }
-        if type == .keyDown && code == kVK_Escape { return .cancel }
         let mods = flags.intersection(Self.mask)
         if let (_, mask, own, opposite) = Self.sides[key] {
             if type == .keyUp { return nil }

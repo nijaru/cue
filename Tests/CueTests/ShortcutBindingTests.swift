@@ -40,7 +40,7 @@ import Testing
     #expect(binding.input(type: .keyUp, code: kVK_Space, flags: mods, pressed: true) == .up)
     #expect(binding.input(type: .flagsChanged, code: kVK_Shift, flags: .maskAlternate, pressed: true) == .up)
     #expect(binding.input(type: .keyUp, code: kVK_Space, flags: [], pressed: false) == nil)
-    #expect(binding.input(type: .keyDown, code: kVK_Escape, flags: [], pressed: false) == .cancel)
+    #expect(binding.input(type: .keyDown, code: kVK_Escape, flags: [], pressed: false) == .chord)
 }
 
 @Test func normalTypingCannotBecomeAShortcut() {

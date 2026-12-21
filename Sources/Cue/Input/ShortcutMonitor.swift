@@ -4,7 +4,9 @@ import Carbon.HIToolbox
 @MainActor
 final class ShortcutMonitor: NSObject {
     private let dictation: LiveDictation
-    private var binding = ShortcutBinding.standard
+    private var binding: ShortcutBinding? = .standard
+    private var filtering = false
+    private var claimed = Set<Int>()
     var enabled: Bool {
         guard let tap else { return false }
         return CFMachPortIsValid(tap) && CGEvent.tapIsEnabled(tap: tap)
@@ -36,7 +38,7 @@ final class ShortcutMonitor: NSObject {
     @objc private func interruptInsertion() { dictation.interruptInsertion() }
 
     @objc func reset() {
-        binding = ShortcutBinding.saved ?? .standard
+        binding = ShortcutBinding.saved
         let defaults = UserDefaults.standard
         dictation.reset(shortcut: Shortcut(
             activation: defaults.string(forKey: "activation").flatMap(Activation.init) ?? .tap,
@@ -51,49 +53,79 @@ final class ShortcutMonitor: NSObject {
         missingSince = nil
     }
 
-    func setEnabled(_ requested: Bool) {
-        if requested && enabled { return }
+    func setEnabled(_ requested: Bool, filtering: Bool = false) {
+        if requested && enabled && self.filtering == filtering { return }
         if let tap {
             if !requested { reset() }
             CFMachPortInvalidate(tap)
             self.tap = nil
+            claimed.removeAll()
         }
         guard requested, dictation.session.phase == .idle else { return }
         reset()
         let types: [CGEventType] = [.flagsChanged, .keyDown, .keyUp, .leftMouseDown, .rightMouseDown,
                                     .otherMouseDown, .scrollWheel]
         let mask = types.reduce(CGEventMask(0)) { $0 | (1 << $1.rawValue) }
+        self.filtering = filtering
         guard let port = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .tailAppendEventTap,
-                  options: .listenOnly, eventsOfInterest: mask, callback: { _, type, event, context in
-                      MainActor.assumeIsolated {
+                  options: filtering ? .defaultTap : .listenOnly, eventsOfInterest: mask, callback: { _, type, event, context in
+                      let consume = MainActor.assumeIsolated {
                           Unmanaged<ShortcutMonitor>.fromOpaque(context!).takeUnretainedValue()
                               .handle(type, event)
                       }
-                      return Unmanaged.passUnretained(event)
+                      return consume ? nil : Unmanaged.passUnretained(event)
                   }, userInfo: Unmanaged.passUnretained(self).toOpaque())
-        else { return }
+        else {
+            if filtering && binding != nil && CGPreflightListenEventAccess() {
+                setEnabled(true)
+            }
+            return
+        }
         tap = port
         CFRunLoopAddSource(CFRunLoopGetMain(), CFMachPortCreateRunLoopSource(nil, port, 0), .commonModes)
     }
 
-    private func handle(_ type: CGEventType, _ event: CGEvent) {
+    private func handle(_ type: CGEventType, _ event: CGEvent) -> Bool {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             reset()
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
-            return
+            return false
         }
-        if type == .keyDown && event.getIntegerValueField(.keyboardEventAutorepeat) != 0 { return }
-        receive(type, code: Int(event.getIntegerValueField(.keyboardEventKeycode)),
-                flags: event.flags, at: ProcessInfo.processInfo.systemUptime)
+        return receive(type, code: Int(event.getIntegerValueField(.keyboardEventKeycode)),
+                       flags: event.flags, at: ProcessInfo.processInfo.systemUptime,
+                       filtering: filtering, repeated: type == .keyDown &&
+                           event.getIntegerValueField(.keyboardEventAutorepeat) != 0)
     }
 
-    func receive(_ type: CGEventType, code: Int, flags: CGEventFlags, at time: Double) {
-        guard let input = binding.input(type: type, code: code, flags: flags,
-                                        pressed: dictation.session.expectsDown) else { return }
+    // A claimed press belongs to Cue through release, even after the take ends.
+    @discardableResult
+    func receive(_ type: CGEventType, code: Int, flags: CGEventFlags, at time: Double,
+                 filtering: Bool = true, repeated: Bool = false) -> Bool {
+        if type == .keyUp && claimed.remove(code) != nil { return true }
+        if type == .keyDown {
+            if repeated { return claimed.contains(code) }
+            claimed.remove(code)
+            if filtering, flags.intersection(ShortcutBinding.mask.union(.maskSecondaryFn)).isEmpty {
+                let session = dictation.session
+                if code == kVK_Escape && session.phase != .idle {
+                    claimed.insert(code)
+                    send(.cancel, at: time)
+                    return true
+                }
+                if (code == kVK_Return || code == kVK_ANSI_KeypadEnter) && session.recording {
+                    claimed.insert(code)
+                    send(.toggle, at: time)
+                    return true
+                }
+            }
+        }
+        guard let input = binding?.input(type: type, code: code, flags: flags,
+                                         pressed: dictation.session.expectsDown) else { return false }
         if (type == .keyDown && input != .down) || (input == .pointer && type != .scrollWheel) {
             interruptInsertion()
         }
         send(input, at: time)
+        return false
     }
 
     private func send(_ input: Shortcut.Input, at time: Double) {
@@ -114,7 +146,7 @@ final class ShortcutMonitor: NSObject {
 
     func checkPress(at time: Double) {
         // A panel or menu action can finish the gesture outside this monitor.
-        guard dictation.session.expectsDown else { stopWatching(); return }
+        guard let binding, dictation.session.expectsDown else { stopWatching(); return }
         if isDown(binding) {
             missingSince = nil
             send(.tick, at: time)
