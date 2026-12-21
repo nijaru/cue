@@ -3,6 +3,10 @@ set -eu
 cd "$(dirname "$0")/.."
 
 configuration=${CUE_BUILD_CONFIG:-debug}
+if [ -n "${CUE_PACKAGE_DIR:-}" ] && [ -e "$CUE_PACKAGE_DIR/Cue.app" ]; then
+    echo 'Stage into an empty directory, not an installed app.' >&2
+    exit 1
+fi
 # SwiftPM can stamp the deployment target as the SDK, enabling legacy UI.
 swift build -c "$configuration" --product CueApp \
     -Xlinker -platform_version -Xlinker macos \
@@ -32,6 +36,10 @@ done
 # Preserve Sparkle's vendor signatures, including its nested helpers.
 ditto "$bin/Sparkle.framework" "$app/Contents/Frameworks/Sparkle.framework"
 cp Resources/Info.plist "$app/Contents/Info.plist"
+if plutil -extract SUFeedURL raw "$app/Contents/Info.plist" >/dev/null 2>&1; then
+    echo 'Source builds must not include an update feed.' >&2
+    exit 1
+fi
 cp Resources/AppIcon.icns Resources/Signal.svg "$app/Contents/Resources/"
 licenses="$app/Contents/Resources/Licenses"
 mkdir -p "$licenses/transcribe.cpp"
@@ -51,6 +59,22 @@ fi
 for framework in "$app"/Contents/Frameworks/CTranscribe.framework "$app"/Contents/Frameworks/llama.framework; do
     codesign --force --sign "$identity" "$framework"
 done
+# Staged installs include the CLI. Only package.sh enables the release feed.
+if [ -n "${CUE_PACKAGE_DIR:-}" ]; then
+    swift build -c "$configuration" --product cue -Xlinker -rpath -Xlinker '@executable_path/../Frameworks'
+    mkdir -p "$app/Contents/Helpers"
+    cp .build/checkouts/swift-argument-parser/LICENSE.txt "$app/Contents/Resources/Licenses/swift-argument-parser-LICENSE"
+    cli="$app/Contents/Helpers/cue"
+    cp "$(swift build -c "$configuration" --show-bin-path)/cue" "$cli"
+    otool -l "$cli" | awk '/cmd LC_RPATH/ { getline; getline; sub(/^ *path /, ""); sub(/ \(offset .*/, ""); print }' | while read -r path; do
+        case "$path" in
+            /*/PackageFrameworks) install_name_tool -delete_rpath "$path" "$cli" ;;
+        esac
+    done
+    # Strip SwiftPM's local debug paths before signing the final executables.
+    if [ "$configuration" = release ]; then strip -S "$app/Contents/MacOS/Cue" "$cli"; fi
+    codesign --force --sign "$identity" "$cli"
+fi
 codesign --force --sign "$identity" "$app"
 codesign --verify --deep --strict "$app"
 

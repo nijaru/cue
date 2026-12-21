@@ -2,7 +2,7 @@ import Combine
 import Sparkle
 
 enum CheckSchedule: String, CaseIterable {
-    case manual = "Manually"
+    case manual = "Manual"
     case hourly = "Hourly"
     case daily = "Daily"
     case weekly = "Weekly"
@@ -21,6 +21,31 @@ enum CheckSchedule: String, CaseIterable {
     }
 }
 
+enum UpdateIssue: String {
+    case offline = "You’re offline. Reconnect to check for updates."
+    case unavailable = "The update service is unavailable. Try again later."
+    case verification = "Cue couldn’t verify the update. Nothing was installed."
+
+    init?(_ error: Error?) {
+        guard let error else { return nil }
+        let failure = error as NSError
+        if failure.domain == NSURLErrorDomain && failure.code == NSURLErrorNotConnectedToInternet {
+            self = .offline
+            return
+        }
+        guard failure.domain == SUSparkleErrorDomain else { return nil }
+        switch SUError(rawValue: Int32(clamping: failure.code)) {
+        case .downloadError, .appcastError:
+            // Sparkle wraps transport errors in both the feed and download drivers.
+            self = UpdateIssue(failure.userInfo[NSUnderlyingErrorKey] as? Error) ?? .unavailable
+        case .appcastParseError, .signatureError, .validationError:
+            self = .verification
+        default:
+            return nil
+        }
+    }
+}
+
 /// Only distribution bundles carry a feed. A local build must never replace itself.
 @MainActor
 final class Updates: NSObject, ObservableObject, SPUUpdaterDelegate, @MainActor SPUStandardUserDriverDelegate {
@@ -29,6 +54,7 @@ final class Updates: NSObject, ObservableObject, SPUUpdaterDelegate, @MainActor 
     @Published private(set) var schedule = CheckSchedule.manual
     @Published private(set) var availableVersion: String?
     @Published private(set) var lastCheck: Date?
+    @Published private(set) var issue: UpdateIssue?
     @Published private(set) var install = false
     private var controller: SPUStandardUpdaterController?
     private weak var dictation: LiveDictation?
@@ -51,7 +77,15 @@ final class Updates: NSObject, ObservableObject, SPUUpdaterDelegate, @MainActor 
         updater.publisher(for: \.automaticallyDownloadsUpdates).assign(to: &$install)
     }
 
-    func check() { controller?.checkForUpdates(nil) }
+    func check() {
+        issue = nil
+        controller?.checkForUpdates(nil)
+    }
+
+    func updater(_ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck, error: Error?) {
+        issue = UpdateIssue(error)
+    }
+
     func setSchedule(_ value: CheckSchedule) {
         guard let updater = controller?.updater else { return }
         if let interval = value.interval { updater.updateCheckInterval = interval }
@@ -69,6 +103,7 @@ final class Updates: NSObject, ObservableObject, SPUUpdaterDelegate, @MainActor 
 
     func standardUserDriverWillHandleShowingUpdate(_ handleShowingUpdate: Bool, forUpdate update: SUAppcastItem,
                                                   state: SPUUserUpdateState) {
+        issue = nil
         availableVersion = update.displayVersionString
     }
 

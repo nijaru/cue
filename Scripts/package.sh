@@ -16,24 +16,11 @@ plutil -insert SUFeedURL -string 'https://github.com/nijaru/cue/releases/latest/
 plutil -insert SUPublicEDKey -string 'kc0yCi3znRpXegMPDvjoxYdp0YNwIajuL4vHXus2liw=' "$plist"
 plutil -insert SUVerifyUpdateBeforeExtraction -bool YES "$plist"
 plutil -insert SURequireSignedFeed -bool YES "$plist"
+plutil -insert SURequireFeedBundleIdentifier -bool YES "$plist"
 plutil -insert SUEnableAutomaticChecks -bool YES "$plist"
 plutil -insert SUScheduledCheckInterval -integer 86400 "$plist"
 plutil -insert SUAllowsAutomaticUpdates -bool YES "$plist"
 
-# Share the app's speech framework with the command-line executable.
-swift build -c release --product cue -Xlinker -rpath -Xlinker '@executable_path/../Frameworks'
-mkdir -p "$app/Contents/Helpers"
-cp .build/checkouts/swift-argument-parser/LICENSE.txt "$app/Contents/Resources/Licenses/swift-argument-parser-LICENSE"
-cli="$app/Contents/Helpers/cue"
-cp "$(swift build -c release --show-bin-path)/cue" "$cli"
-otool -l "$cli" | awk '/cmd LC_RPATH/ { getline; getline; sub(/^ *path /, ""); sub(/ \(offset .*/, ""); print }' | while read -r path; do
-    case "$path" in
-        /*/PackageFrameworks) install_name_tool -delete_rpath "$path" "$cli" ;;
-    esac
-done
-# Strip SwiftPM's local debug paths before signing the final executables.
-strip -S "$app/Contents/MacOS/Cue" "$cli"
-codesign --force --sign - "$cli"
 codesign --force --sign - "$app"
 ditto -c -k --keepParent --norsrc "$app" "$stage/$archive"
 ditto -x -k "$stage/$archive" "$stage/check"

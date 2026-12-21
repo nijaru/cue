@@ -1,4 +1,5 @@
 import Foundation
+import Sparkle
 import Testing
 @testable import Cue
 
@@ -22,10 +23,25 @@ struct UpdateCheckTests {
         }
     }
 
+    @Test func updateFailuresDistinguishConnectivityFromFeedAndSignatureProblems() {
+        func failure(_ code: SUError, underlying: Error? = nil) -> NSError {
+            NSError(domain: SUSparkleErrorDomain, code: Int(code.rawValue),
+                    userInfo: underlying.map { [NSUnderlyingErrorKey: $0] })
+        }
+        let offline = failure(.downloadError, underlying: URLError(.notConnectedToInternet))
+        #expect(UpdateIssue(failure(.downloadError, underlying: offline)) == .offline)
+        #expect(UpdateIssue(failure(.downloadError)) == .unavailable)
+        #expect(UpdateIssue(failure(.signatureError)) == .verification)
+        #expect(UpdateIssue(failure(.noUpdateError)) == nil)
+        #expect(UpdateIssue(failure(.installationCanceledError)) == nil)
+        #expect(UpdateIssue(nil) == nil)
+    }
+
     @Test func sparkleCanDeliverGentleReminders() {
         let updates = Updates()
         #expect(updates.supportsGentleScheduledUpdateReminders)
         for selector in [
+            "updater:didFinishUpdateCycleForUpdateCheck:error:",
             "standardUserDriverShouldHandleShowingScheduledUpdate:andInImmediateFocus:",
             "standardUserDriverWillHandleShowingUpdate:forUpdate:state:",
             "standardUserDriverWillFinishUpdateSession",

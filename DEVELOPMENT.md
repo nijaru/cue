@@ -10,6 +10,16 @@ open .build/Cue.app
 
 `Scripts/build-app.sh` signs with `CUE_SIGN_IDENTITY` if set, otherwise a local `Cue Local Development` certificate if available, falling back to ad hoc signing (which can reset macOS permissions between builds). Set `CUE_BUILD_CONFIG=release` for a release bundle.
 
+For a local release-mode build with the bundled CLI and no update feed, run:
+
+```sh
+mkdir -p .build
+stage=$(mktemp -d .build/local.XXXXXX)
+CUE_PACKAGE_DIR="$stage" CUE_BUILD_CONFIG=release sh Scripts/build-app.sh
+```
+
+Quit Cue before replacing an installed copy with `$stage/Cue.app`. Keep the same signing identity to preserve permissions. Never distribute a development-signed build.
+
 ## Release builds
 
 For an approved version change, fetch release tags with `git fetch --tags`, then preview `python3 Scripts/version.py --next X.Y.Z`. Add `--write` to update the marketing version and increment the Sparkle build number together. Both must exceed all locally tagged releases. Review and commit the plist before packaging. Version 0.0.1 and build 1 are retired; local test packaging still works without a version change.
@@ -24,7 +34,7 @@ Source builds show **View Releases…** in the menu bar and General settings. Re
 
 After packaging and before tagging, run `sh Scripts/sign-updates.sh` on the signing Mac. It uses the `com.nijaru.Cue` Sparkle key in Keychain to generate `.build/dist/appcast.xml` and verify both signatures. Keep a secure backup of the signing key. Never commit it or send it to CI.
 
-The feed points to the versioned ZIP on GitHub. An approved release must attach the unchanged `appcast.xml` and matching ZIP to the same `v<version>` release. Rebuilding requires signing again. The scripts do not publish anything. Sparkle signatures are separate from Developer ID signing and notarization.
+The signed feed must identify `com.nijaru.Cue`. The feed points to the versioned ZIP on GitHub. An approved release must attach the unchanged `appcast.xml` and matching ZIP to the same `v<version>` release. Rebuilding requires signing again. The scripts do not publish anything. Sparkle signatures are separate from Developer ID signing and notarization.
 
 ## Tests
 

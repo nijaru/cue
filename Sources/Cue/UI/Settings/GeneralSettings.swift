@@ -38,7 +38,7 @@ struct GeneralSettings: View {
                         if let version = updates.availableVersion {
                             Text("Cue \(version) available")
                         } else if let date = updates.lastCheck {
-                            Text("Last checked \(date.formatted(.relative(presentation: .named)))")
+                            Text("Last checked \(date, style: .relative) ago")
                         } else {
                             Text("Not checked yet")
                         }
@@ -61,6 +61,8 @@ struct GeneralSettings: View {
             } footer: {
                 if !updates.enabled {
                     Text("Rebuild from source to update Cue.")
+                } else if let issue = updates.issue {
+                    Text(issue.rawValue)
                 }
             }
 
