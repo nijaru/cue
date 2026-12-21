@@ -12,6 +12,8 @@ final class LiveDictation {
     var ready: Bool { startedAt != nil }
     var waveform: [Double] { take?.waveform ?? [] }
     @ObservationIgnored private(set) var work: Task<Void, Never>?
+    // Keep the teardown barrier even when discard detaches the UI from a take.
+    @ObservationIgnored private var capturing: Task<Void, Never>?
     @ObservationIgnored private var take: Recording?
     private let insertion: TextInsertion
     private let record: @Sendable (Recording) async throws -> [Float]
@@ -38,6 +40,8 @@ final class LiveDictation {
         send(.toggle)
     }
 
+    func clearMessage() { message = nil }
+
     func pasteLast() {
         guard session.phase == .idle, let last else { return }
         message = insertion.insert(last, into: insertion.focused())
@@ -63,10 +67,15 @@ final class LiveDictation {
             }
             self.take = take
             let target = automaticInsertion ? insertion.focused() : nil
-            work = Task { await run(take, id: id, target: target) }
+            work = Task { [capturing] in
+                await capturing?.value
+                await run(take, id: id, target: target)
+            }
+            capturing = work
         case .processing:
             // A quick release must not open a microphone after the gesture ends.
-            guard ready else {
+            // The audio queue can beat the main-actor readiness notification.
+            guard ready || take?.samples.withLock({ !$0.isEmpty }) == true else {
                 send(.cancel)
                 message = CaptureError.noSamples.localizedDescription
                 return
@@ -90,6 +99,7 @@ final class LiveDictation {
             try Task.checkCancellation()
             let samples = try await record(take)
             try Task.checkCancellation()
+            capturing = nil // A new capture needn't wait for inference.
             guard session.phase == .processing(id) else { throw CaptureError.interrupted }
             let text = try await recognize(samples).trimmingCharacters(in: .whitespacesAndNewlines)
             session.finish(id) {
@@ -103,6 +113,7 @@ final class LiveDictation {
             }
         } catch {
             guard !Task.isCancelled else { return }
+            capturing = nil
             send(.cancel)
             message = error.localizedDescription
         }

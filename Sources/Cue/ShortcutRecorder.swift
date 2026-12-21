@@ -37,7 +37,7 @@ struct ShortcutRecorder: View {
         listener = NSEvent.addLocalMonitorForEvents(matching: [.flagsChanged, .keyDown, .leftMouseDown]) { event in
             if event.type == .leftMouseDown {
                 MainActor.assumeIsolated { end() }
-                return event
+                return nil
             }
             MainActor.assumeIsolated {
                 let key = Int(event.keyCode)

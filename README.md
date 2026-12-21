@@ -21,8 +21,9 @@ installed, run the optional speech test:
 CUE_TEST_NANO=1 swift test --filter offlineDictation
 ```
 
-It generates a short clip with macOS `say` (Samantha), passes audio buffers
-through the capture code and Nano, and checks delivery to a fake editor.
+It simulates a Right Command press, runs the Hold timer, passes a short
+macOS `say` clip through the capture code and Nano, and checks delivery
+to a fake editor.
 It doesn't open the microphone, monitor input, or interact with other apps.
 
 ## Live dictation
@@ -85,8 +86,9 @@ The script doesn't create certificates or change trust settings.
   None should toggle the indicator, even after one right Command tap.
 - In Settings, try Tap with Double-tap off, Hold, and Both. In Hold mode,
   keep the shortcut down while speaking; double taps are ignored. Hold should
-  start capture after about 250 ms and stop on release. A chord after
-  that delay should discard the take. Both also accepts the configured taps.
+  start capture after about 250 ms and stop on release. Once the meter
+  appears, scrolling or clicking Stop shouldn't discard the take. A keyboard
+  chord should still discard it. Both also accepts the configured taps.
 - Check sleep/wake during a hold and verify the next gesture still works.
 
 ## File transcription

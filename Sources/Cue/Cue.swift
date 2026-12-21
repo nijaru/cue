@@ -47,7 +47,7 @@ struct Cue: App {
         }
         .commands {
             CommandMenu("Dictation") {
-                CueMenu(setup: setup, selection: $selection)
+                CueMenu(setup: setup, selection: $selection, appMenu: true)
             }
         }
     }
@@ -56,6 +56,7 @@ struct Cue: App {
 private struct CueMenu: View {
     @ObservedObject var setup: Setup
     @Binding var selection: AudioFileSelection?
+    var appMenu = false
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
@@ -69,7 +70,11 @@ private struct CueMenu: View {
             }
             if let message = dictation.message { Text(message) }
         case .recording(let id):
-            Button("Stop Dictation") { dictation.stop(id) }
+            if dictation.ready {
+                Button("Stop Dictation") { dictation.stop(id) }
+            } else {
+                Text("Starting…")
+            }
             Button("Discard") { dictation.send(.cancel) }
         case .processing:
             Button("Cancel Transcription") { dictation.send(.cancel) }
@@ -81,8 +86,10 @@ private struct CueMenu: View {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(last, forType: .string)
             }
-            Button("Paste Last") { dictation.pasteLast() }
-                .disabled(!setup.status.accessibility || dictation.session.phase != .idle)
+            if !appMenu {
+                Button("Paste Last") { dictation.pasteLast() }
+                    .disabled(!setup.status.accessibility || dictation.session.phase != .idle)
+            }
         }
     }
 }

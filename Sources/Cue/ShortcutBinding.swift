@@ -63,12 +63,19 @@ struct ShortcutBinding: Equatable, Codable {
 
     // Modifier transitions are flagsChanged, not ordinary key-down events.
     // The virtual key identifies the side even when the event lacks NX bits.
-    func modifierIsDown(_ flags: CGEventFlags) -> Bool? {
+    func modifierIsDown(_ flags: CGEventFlags, hardware: @autoclosure () -> CGEventFlags = []) -> Bool? {
         guard let (_, mask, _, opposite) = Self.sides[key] else { return nil }
-        return flags.contains(mask) && flags.rawValue & UInt64(opposite) == 0
+        // Respect explicit side information. When the session reports no
+        // modifiers, allow a physical hold confirmed by the keyboard.
+        let state = flags.intersection(Self.mask).isEmpty ? hardware() : flags
+        return state.intersection(Self.mask) == mask && state.rawValue & UInt64(opposite) == 0
     }
 
     func input(type: CGEventType, code: Int, flags: CGEventFlags, pressed: Bool) -> Shortcut.Input? {
+        switch type {
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel: return .pointer
+        default: break
+        }
         if type == .keyDown && code == kVK_Escape { return .cancel }
         let mods = flags.intersection(Self.mask)
         if let (_, mask, own, opposite) = Self.sides[key] {

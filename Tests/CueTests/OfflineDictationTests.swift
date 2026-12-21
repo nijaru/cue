@@ -1,4 +1,5 @@
 import AVFoundation
+import Carbon.HIToolbox
 import Testing
 @testable import Cue
 
@@ -37,15 +38,19 @@ func offlineDictation() async throws {
         for try await _ in take.end.stream {}
         return samples
     })
-    live.send(.down, at: 0)
-    live.send(.up, at: 0.1)
-    live.send(.down, at: 0.2)
-    live.send(.up, at: 0.3)
+    // Exercise the production run-loop timer, but never install a tap or poll real keys.
+    live.reset(shortcut: Shortcut(activation: .hold))
+    let monitor = ShortcutMonitor(dictation: live, isDown: { $0 == .standard })
+    monitor.receive(.flagsChanged, code: kVK_RightCommand, flags: .maskCommand,
+                    at: ProcessInfo.processInfo.systemUptime)
+    for _ in 0..<100 where !live.session.recording {
+        try await Task.sleep(for: .milliseconds(20))
+    }
     try #require(live.session.recording)
     var events = started.stream.makeAsyncIterator()
     _ = await events.next()
-    live.send(.down, at: 5)
-    live.send(.up, at: 5.1)
+    monitor.receive(.flagsChanged, code: kVK_RightCommand, flags: [],
+                    at: ProcessInfo.processInfo.systemUptime)
     try #require(!live.session.recording)
     await live.work?.value
     #expect(live.message == nil)

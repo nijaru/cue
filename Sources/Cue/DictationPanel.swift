@@ -24,7 +24,7 @@ final class DictationPanel {
         if idle {
             dismissal = Task {
                 try? await Task.sleep(for: .seconds(3))
-                if !Task.isCancelled { hide() }
+                if !Task.isCancelled { dictation.clearMessage() }
             }
         }
     }

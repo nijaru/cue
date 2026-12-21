@@ -1,5 +1,5 @@
 struct Shortcut {
-    enum Input { case down, up, chord, cancel, tick, toggle }
+    enum Input { case down, up, pointer, chord, cancel, tick, toggle }
     enum Action { case start, stop, discard }
     private enum State {
         case idle, waiting(Double), pressed(Double), held, latched, stopping(Double)
@@ -34,6 +34,11 @@ struct Shortcut {
                 state = .latched
                 return .start
             }
+        case .pointer:
+            // A click invalidates a pending gesture, but the panel and menu
+            // must remain usable once a hold has started.
+            if case .held = state { return nil }
+            return receive(.chord, at: time)
         case .cancel, .chord:
             let previous = state
             state = .idle

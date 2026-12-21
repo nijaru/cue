@@ -5,13 +5,25 @@ import Carbon.HIToolbox
 final class ShortcutMonitor: NSObject {
     private let dictation: LiveDictation
     private var binding = ShortcutBinding.standard
-    var enabled: Bool { tap != nil }
+    var enabled: Bool {
+        guard let tap else { return false }
+        return CFMachPortIsValid(tap) && CGEvent.tapIsEnabled(tap: tap)
+    }
     private var tap: CFMachPort?
     private var timer: Timer?
-    private var missingRelease = false
+    private var missingSince: Double?
+    private let runLoop: RunLoop?
+    private let isDown: (ShortcutBinding) -> Bool
 
-    init(dictation: LiveDictation) {
+    init(dictation: LiveDictation, runLoop: RunLoop? = .main,
+         isDown: @escaping (ShortcutBinding) -> Bool = { binding in
+        binding.modifierIsDown(CGEventSource.flagsState(.combinedSessionState),
+                               hardware: CGEventSource.flagsState(.hidSystemState))
+            ?? CGEventSource.keyState(.combinedSessionState, key: CGKeyCode(binding.key))
+    }) {
         self.dictation = dictation
+        self.runLoop = runLoop
+        self.isDown = isDown
         super.init()
         let center = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.willSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
@@ -26,19 +38,23 @@ final class ShortcutMonitor: NSObject {
             activation: defaults.string(forKey: "activation").flatMap(Activation.init) ?? .tap,
             doubleTap: defaults.object(forKey: "doubleTap") as? Bool ?? true
         ))
+        stopWatching()
+    }
+
+    private func stopWatching() {
         timer?.invalidate()
         timer = nil
+        missingSince = nil
     }
 
     func setEnabled(_ requested: Bool) {
-        guard requested != enabled else { return }
+        if requested && enabled { return }
         if let tap {
-            reset()
+            if !requested { reset() }
             CFMachPortInvalidate(tap)
             self.tap = nil
-            return
         }
-        guard dictation.session.phase == .idle else { return }
+        guard requested, dictation.session.phase == .idle else { return }
         reset()
         let types: [CGEventType] = [.flagsChanged, .keyDown, .keyUp, .leftMouseDown, .rightMouseDown,
                                     .otherMouseDown, .scrollWheel]
@@ -63,33 +79,43 @@ final class ShortcutMonitor: NSObject {
             return
         }
         if type == .keyDown && event.getIntegerValueField(.keyboardEventAutorepeat) != 0 { return }
-        let key = Int(event.getIntegerValueField(.keyboardEventKeycode))
-        guard let input = binding.input(type: type, code: key, flags: event.flags,
+        receive(type, code: Int(event.getIntegerValueField(.keyboardEventKeycode)),
+                flags: event.flags, at: ProcessInfo.processInfo.systemUptime)
+    }
+
+    func receive(_ type: CGEventType, code: Int, flags: CGEventFlags, at time: Double) {
+        guard let input = binding.input(type: type, code: code, flags: flags,
                                         pressed: dictation.session.expectsDown) else { return }
-        send(input, at: ProcessInfo.processInfo.systemUptime)
+        send(input, at: time)
     }
 
     private func send(_ input: Shortcut.Input, at time: Double) {
         dictation.send(input, at: time)
         if !dictation.session.expectsDown {
-            timer?.invalidate()
-            timer = nil
-        } else if timer == nil {
-            missingRelease = false
-            let timer = Timer(timeInterval: 0.025, target: self, selector: #selector(checkPress),
-                              userInfo: nil, repeats: true)
-            RunLoop.main.add(timer, forMode: .common)
+            stopWatching()
+        } else if timer == nil, let runLoop {
+            let timer = Timer(timeInterval: 0.025, repeats: true) { [weak self] timer in
+                guard let self else { timer.invalidate(); return }
+                MainActor.assumeIsolated {
+                    self.checkPress(at: ProcessInfo.processInfo.systemUptime)
+                }
+            }
+            runLoop.add(timer, forMode: .common)
             self.timer = timer
         }
     }
 
-    @objc private func checkPress() {
-        let down = binding.modifierIsDown(CGEventSource.flagsState(.combinedSessionState))
-            ?? CGEventSource.keyState(.combinedSessionState, key: CGKeyCode(binding.key))
-        // Give an already queued release one run-loop interval to arrive.
-        if down || missingRelease {
-            send(down ? .tick : .cancel, at: ProcessInfo.processInfo.systemUptime)
+    func checkPress(at time: Double) {
+        // A panel or menu action can finish the gesture outside this monitor.
+        guard dictation.session.expectsDown else { stopWatching(); return }
+        if isDown(binding) {
+            missingSince = nil
+            send(.tick, at: time)
+        } else if let missingSince {
+            // Allow a queued flagsChanged/keyUp to finalize normally.
+            if time - missingSince >= 0.1 { send(.cancel, at: time) }
+        } else {
+            missingSince = time
         }
-        missingRelease = !down
     }
 }

@@ -1,4 +1,5 @@
 import CoreAudio
+import Synchronization
 import Testing
 @testable import Cue
 
@@ -124,6 +125,55 @@ struct LiveDictationTests {
         await processing.value
         #expect(live.last == nil)
         #expect(live.session.phase == .idle)
+    }
+
+    @Test func restartWaitsForCancelledCaptureToClose() async throws {
+        let events = AsyncStream<Void>.makeStream()
+        let active = Mutex(false)
+        let live = LiveDictation(insertion: TextInsertion { nil }, record: { take in
+            active.withLock { busy in
+                #expect(!busy)
+                busy = true
+            }
+            defer { active.withLock { $0 = false } }
+            await take.ready()
+            events.continuation.yield()
+            for try await _ in take.end.stream {}
+            // Model a synchronous stop that doesn't immediately obey cancellation.
+            await Task.detached { try? await Task.sleep(for: .milliseconds(40)) }.value
+            return [0.25]
+        }, recognize: { _ in "done" })
+        var iterator = events.stream.makeAsyncIterator()
+        live.send(.toggle)
+        _ = await iterator.next()
+        live.send(.cancel)
+        live.send(.toggle)
+        live.send(.cancel)
+        live.send(.toggle)
+        _ = await iterator.next()
+        live.send(.toggle)
+        await live.work?.value
+        #expect(live.last == "done")
+        #expect(!active.withLock { $0 })
+    }
+
+    @Test func bufferedAudioSurvivesDelayedReadyNotification() async {
+        let buffered = AsyncStream<Void>.makeStream()
+        let live = LiveDictation(insertion: TextInsertion { nil }, record: { take in
+            take.samples.withLock { $0.append(0.5) }
+            buffered.continuation.yield()
+            for try await _ in take.end.stream {}
+            await take.ready()
+            return take.samples.withLock { $0 }
+        }, recognize: { _ in "heard" })
+        live.send(.toggle)
+        var iterator = buffered.stream.makeAsyncIterator()
+        _ = await iterator.next()
+        #expect(!live.ready)
+        live.send(.toggle)
+        await live.work?.value
+        #expect(live.last == "heard")
+        #expect(!live.ready)
     }
 
     @Test func interruptedTakeCanRestart() async {

@@ -37,7 +37,7 @@ enum CaptureError: LocalizedError {
         case .disconnected: "Selected microphone unavailable. Choose another in Settings."
         case .noDevice: "No non-Bluetooth microphone available."
         case .interrupted: "Microphone capture interrupted."
-        case .noSamples: "No audio captured."
+        case .noSamples: "Wait for the meter before speaking."
         case .limit: "Recording reached the one-hour limit."
         }
     }
@@ -116,6 +116,7 @@ actor Microphone {
         }
         try Task.checkCancellation()
         session.startRunning()
+        try Task.checkCancellation()
         guard session.isRunning else { throw CaptureError.interrupted }
         let startup = Task {
             try await Task.sleep(for: .seconds(3))

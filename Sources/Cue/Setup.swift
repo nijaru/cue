@@ -36,6 +36,10 @@ final class Setup: NSObject, ObservableObject {
         super.init()
         observeDictation()
         refresh()
+        let workspace = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification] {
+            workspace.addObserver(self, selector: #selector(refresh), name: name, object: nil)
+        }
         for name in [NSApplication.didBecomeActiveNotification, NSMenu.didBeginTrackingNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: name, object: nil)
         }
@@ -55,6 +59,15 @@ final class Setup: NSObject, ObservableObject {
                 self.objectWillChange.send()
                 self.panel.update(self.dictation)
             }
+        }
+    }
+
+    func pollPermissions() {
+        if status.microphone != (AVCaptureDevice.authorizationStatus(for: .audio) == .authorized)
+            || status.accessibility != AXIsProcessTrusted()
+            || status.inputMonitoring != CGPreflightListenEventAccess()
+            || status.shortcutActive != monitor.enabled {
+            refresh()
         }
     }
 
@@ -155,7 +168,11 @@ struct SetupSettings: View {
                         }
                     }
                     .pickerStyle(.segmented)
-                    if activation.allowsTap { Toggle("Double-tap", isOn: $doubleTap) }
+                    .disabled(setup.dictation.session.phase != .idle)
+                    if activation.allowsTap {
+                        Toggle("Double-tap", isOn: $doubleTap)
+                            .disabled(setup.dictation.session.phase != .idle)
+                    }
                 }
             }
             Section("Model") {
@@ -190,7 +207,7 @@ struct SetupSettings: View {
         // System Settings grants access asynchronously, often while Cue is inactive.
         .task {
             while !Task.isCancelled {
-                setup.refresh()
+                setup.pollPermissions()
                 try? await Task.sleep(for: .seconds(1))
             }
         }
