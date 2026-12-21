@@ -14,17 +14,18 @@ struct CueAppIcon: View {
             let outerRadius: CGFloat = 6.5
             let innerRadius: CGFloat = 2.5
             let shell = NSBezierPath()
-            shell.appendArc(withCenter: center, radius: outerRadius, startAngle: 45, endAngle: 315)
-            shell.appendArc(withCenter: center, radius: innerRadius, startAngle: 302, endAngle: 58, clockwise: true)
+            shell.appendArc(withCenter: center, radius: outerRadius, startAngle: 51, endAngle: 309)
+            shell.appendArc(withCenter: center, radius: innerRadius, startAngle: 298, endAngle: 62, clockwise: true)
             shell.close()
             NSColor.black.setFill()
             shell.fill()
 
             let pulse = NSBezierPath()
             pulse.lineCapStyle = .round
-            let spacing = (innerRadius + outerRadius) / 2
-            for (index, height) in [CGFloat(1.4), 4.1, 1.2].enumerated() {
-                let x = center.x + CGFloat(index) * spacing
+            let mid = center.x + (innerRadius + outerRadius) / 2
+            let spacing: CGFloat = 4
+            for (index, height) in [CGFloat(1.75), 5.6, 1.5].enumerated() {
+                let x = mid + CGFloat(index - 1) * spacing
                 pulse.move(to: NSPoint(x: x, y: 9 - height / 2))
                 pulse.line(to: NSPoint(x: x, y: 9 + height / 2))
             }
