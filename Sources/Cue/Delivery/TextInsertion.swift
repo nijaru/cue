@@ -94,7 +94,9 @@ final class TextInsertion {
         if !Self.safeForTerminal(text) {
             fallback = "Control characters detected. Copied to clipboard."
         } else if let original = target.editor, let editor = current.editor,
-                  original.pid == editor.pid, original.identity == editor.identity {
+                  original.pid == editor.pid, original.identity == editor.identity,
+                  original.selection?.location == editor.selection?.location,
+                  original.selection?.length == editor.selection?.length {
             if let prior, prior.pid == editor.pid, prior.identity == editor.identity,
                prior.generation == target.generation, prior.generation == clipboard?.generation(),
                prior.caret == editor.selection?.location, (editor.selection?.length ?? 0) == 0,

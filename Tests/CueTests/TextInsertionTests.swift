@@ -99,6 +99,17 @@ struct TextInsertionTests {
         #expect(f.copies == ["First", "Manual", "Check", "Next"])
     }
 
+    @Test func changedSelectionNeverReplacesNewlySelectedText() {
+        let f = Fixture()
+        let insertion = f.insertion
+        f.selection = CFRange(location: 4, length: 0)
+        let target = insertion.target()
+        f.selection = CFRange(location: 4, length: 8)
+        #expect(insertion.insert("hello", into: target) == "Focus changed. Copied to clipboard.")
+        #expect(f.writes.isEmpty && f.pastes.isEmpty)
+        #expect(f.copies == ["hello"])
+    }
+
     @Test func directWriteLeavesClipboardAlone() {
         let f = Fixture()
         f.result = .inserted

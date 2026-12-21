@@ -30,6 +30,18 @@ struct ModelLibraryTests {
         }
     }
 
+    @Test func discoveryIgnoresTruncatedHeadersAndNonModels() async throws {
+        try await inLibrary { _ in
+            let folder = SpeechModel.root.appending(path: "local-" + String(repeating: "0", count: 64))
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let file = folder.appending(path: "broken.gguf")
+            for data in [Data("GGUF".utf8), Data(repeating: 0, count: 128)] {
+                try data.write(to: file)
+                #expect(SpeechModel.available == SpeechModel.catalog)
+            }
+        }
+    }
+
     @Test func invalidModelNeverPublishes() async throws {
         try await inLibrary { folder in
             let file = folder.appending(path: "bad.gguf")

@@ -29,6 +29,8 @@ Without Accessibility access, Return and Escape go to the active app. Hover over
 
 In **Settings → Dictation**, you can change the shortcut, enable hold-to-talk, or turn off **Insert at Cursor** to copy the transcript instead. Cue keeps only the latest dictation in memory, available from the menu bar under **Copy Last** and **Paste Last**.
 
+If background noise shows up as extra words, start a recording and open **Settings → Dictation → Recording → Change…**. Choose **Voice Isolation** in Control Center, then check **Active Mic Mode** in Cue. The active mode can differ from your preference depending on the microphone. Press Escape to discard the test recording.
+
 ## Models
 
 The app and CLI share the models you download or import in **Settings → Models**.

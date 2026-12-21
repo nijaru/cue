@@ -11,7 +11,12 @@ extension SpeechModel {
                   let file = try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
                     .first(where: { $0.pathExtension.lowercased() == "gguf" }),
                   let info = try? file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
-                  info.isRegularFile == true, let size = info.fileSize else { return nil }
+                  info.isRegularFile == true, let size = info.fileSize, size > 24,
+                  let handle = try? FileHandle(forReadingFrom: file) else { return nil }
+            defer { try? handle.close() }
+            // Discovery runs on the UI path. Check the GGUF magic without
+            // hashing or loading a multi-gigabyte model on every refresh.
+            guard (try? handle.read(upToCount: 4)) == Data("GGUF".utf8) else { return nil }
             return local(file, bytes: size, digest: String(id.dropFirst(6)))
         }.sorted { ($0.name, $0.rawValue) < ($1.name, $1.rawValue) }
     }
