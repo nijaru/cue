@@ -20,13 +20,7 @@ struct Cue: App {
         )) {
             CueMenu(setup: setup, selection: $selection)
             Divider()
-            if case .available(let version) = setup.updates.result {
-                Button("Cue \(version) Available…") {
-                    setup.page = .general
-                    openSettings()
-                    NSApp.activate()
-                }
-            }
+            UpdateMenu(updates: setup.updates)
             SettingsLink().keyboardShortcut(",")
             Button("Quit Cue") { NSApplication.shared.terminate(nil) }.keyboardShortcut("q")
         }
@@ -63,6 +57,7 @@ struct Cue: App {
             guard presence.reopen == nil else { return }
             presence.reopen = { [openSettings] in openSettings() }
             presence.prepareToQuit = setup.terminate
+            setup.updates.start(dictation: setup.dictation)
             let defaults = UserDefaults.standard
             let offerSetup = setup.status.shouldOfferSetup(hasLaunched: defaults.bool(forKey: "hasLaunched"))
             defaults.set(true, forKey: "hasLaunched")
@@ -77,6 +72,16 @@ struct Cue: App {
             CommandMenu("Dictation") {
                 CueMenu(setup: setup, selection: $selection, appMenu: true)
             }
+        }
+    }
+}
+
+private struct UpdateMenu: View {
+    @ObservedObject var updates: Updates
+
+    var body: some View {
+        if updates.enabled {
+            Button("Check for Updates…", action: updates.check).disabled(!updates.canCheck)
         }
     }
 }

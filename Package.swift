@@ -9,7 +9,12 @@ let package = Package(
         .executable(name: "cue", targets: ["CueCLI"]),
     ],
     targets: [
-        .executableTarget(name: "Cue", dependencies: ["CueCore", "llama"]),
+        .executableTarget(name: "Cue", dependencies: ["CueCore", "llama", "Sparkle"]),
+        .binaryTarget(
+            name: "Sparkle",
+            url: "https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip",
+            checksum: "f5328479d1cc4474e22ee872b4bba05f1db736490aedf9edfa50cf07f98a6c15"
+        ),
         .binaryTarget(
             name: "llama",
             url: "https://github.com/ggml-org/llama.cpp/releases/download/b13563/llama-b13563-xcframework.zip",

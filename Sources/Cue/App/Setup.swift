@@ -128,7 +128,10 @@ final class Setup: NSObject {
                 if self.dictation.ready { self.feedback.start() } else { self.feedback.stop() }
                 self.panel.update(self.dictation)
                 // Permission changes during a take defer tap replacement until idle.
-                if self.dictation.session.phase == .idle { self.refresh() }
+                if self.dictation.session.phase == .idle {
+                    self.refresh()
+                    self.updates.resumeIfIdle()
+                }
             }
         }
     }

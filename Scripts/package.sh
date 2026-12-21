@@ -10,6 +10,15 @@ app="$stage/Cue.app"
 version=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")
 archive="Cue-$version-macos-arm64.zip"
 
+# Both direct and cask installs use this bundle. Keep source builds off the release channel.
+plist="$app/Contents/Info.plist"
+plutil -insert SUFeedURL -string 'https://github.com/nijaru/cue/releases/latest/download/appcast.xml' "$plist"
+plutil -insert SUPublicEDKey -string 'kc0yCi3znRpXegMPDvjoxYdp0YNwIajuL4vHXus2liw=' "$plist"
+plutil -insert SUVerifyUpdateBeforeExtraction -bool YES "$plist"
+plutil -insert SURequireSignedFeed -bool YES "$plist"
+plutil -insert SUEnableAutomaticChecks -bool NO "$plist"
+plutil -insert SUAllowsAutomaticUpdates -bool YES "$plist"
+
 # Share the app's speech framework with the command-line executable.
 swift build -c release --product cue -Xlinker -rpath -Xlinker '@executable_path/../Frameworks'
 mkdir -p "$app/Contents/Helpers"
@@ -31,5 +40,7 @@ codesign --verify --deep --strict "$check"
 ln -s "$PWD/$check/Contents/Helpers/cue" "$stage/check/cue"
 "$stage/check/cue" --help
 mkdir -p .build/dist
+# Never pair a rebuilt archive with an earlier signature.
+rm -f .build/dist/appcast.xml
 mv "$stage/$archive" .build/dist/
 (cd .build/dist && shasum -a 256 "$archive" > "$archive.sha256" && shasum -a 256 -c "$archive.sha256")

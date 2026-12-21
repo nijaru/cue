@@ -29,11 +29,14 @@ done
 for framework in CTranscribe llama; do
     ditto "$bin/$framework.framework" "$app/Contents/Frameworks/$framework.framework"
 done
+# Preserve Sparkle's vendor signatures, including its nested helpers.
+ditto "$bin/Sparkle.framework" "$app/Contents/Frameworks/Sparkle.framework"
 cp Resources/Info.plist "$app/Contents/Info.plist"
 cp Resources/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
 licenses="$app/Contents/Resources/Licenses"
 mkdir -p "$licenses/transcribe.cpp"
 cp LICENSE Resources/llama-LICENSE "$licenses/"
+cp .build/artifacts/*/Sparkle/LICENSE "$licenses/Sparkle-LICENSE"
 cp .build/artifacts/*/CTranscribe/TranscribeCpp.xcframework/LICENSE* "$licenses/transcribe.cpp/"
 
 identity=${CUE_SIGN_IDENTITY:-}
@@ -44,7 +47,7 @@ if [ -z "$identity" ]; then
         identity=-
     fi
 fi
-for framework in "$app"/Contents/Frameworks/*.framework; do
+for framework in "$app"/Contents/Frameworks/CTranscribe.framework "$app"/Contents/Frameworks/llama.framework; do
     codesign --force --sign "$identity" "$framework"
 done
 codesign --force --sign "$identity" "$app"

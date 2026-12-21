@@ -5,7 +5,7 @@ struct GeneralSettings: View {
     @Bindable var presence: AppPresence
     @State private var login = SMAppService.mainApp.status
     @State private var failure: String?
-    @Bindable var updates: Updates
+    @ObservedObject var updates: Updates
 
     var body: some View {
         Form {
@@ -26,29 +26,18 @@ struct GeneralSettings: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    if updates.version != nil {
-                        Button(updates.checking ? "Checking…" : "Check for Updates") {
-                            Task { await updates.check() }
-                        }
-                        .disabled(updates.checking)
+                    if updates.enabled {
+                        Button("Check for Updates…", action: updates.check)
+                            .disabled(!updates.canCheck)
                     }
                 }
                 .padding(.vertical, 4)
-                Toggle("Automatically check for updates", isOn: $updates.automatic)
-                    .help("Check GitHub at launch and every 24 hours. Updates are installed manually.")
-            } footer: {
-                if updates.failed {
-                    Text("Couldn’t check for updates. Try again later.")
-                } else if let update = updates.result {
-                    switch update {
-                    case .current: Text("Cue is up to date.")
-                    case .unpublished: Text("No public release found on GitHub.")
-                    case .available(let version):
-                        VStack(alignment: .leading, spacing: 4) {
-                            Link("View Cue \(version) on GitHub ↗", destination: URL(string: "https://github.com/nijaru/cue/releases/tag/v\(version)")!)
-                            Text("If you installed with Homebrew, use `brew upgrade --cask nijaru/tap/cue` instead.")
-                                .textSelection(.enabled)
-                        }
+                if updates.enabled {
+                    Toggle("Automatically check for updates", isOn: Binding(
+                        get: { updates.automatic }, set: updates.setAutomatic))
+                    if updates.automatic {
+                        Toggle("Automatically install updates", isOn: Binding(
+                            get: { updates.install }, set: updates.setInstall))
                     }
                 }
             }

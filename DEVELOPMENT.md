@@ -16,6 +16,14 @@ Run `sh Scripts/package.sh` on Apple Silicon to build the app and bundled CLI in
 
 The **Build macOS release** workflow runs tests and uploads the ZIP and SHA-256 checksum as workflow artifacts. It does not publish a GitHub release. To run the trusted workflow locally with [Arbitre](https://github.com/jdx/arbitre), use `arbitre run release -e workflow_dispatch --in-place --sandbox=off`. SwiftPM needs to create its own sandbox.
 
+### Signing updates
+
+Only packaged builds start Sparkle. Check for Updates is available from the menu bar and General settings. Automatic checks and installation are opt-in. Direct downloads and Homebrew use the same ZIP; the cask should declare `auto_updates true`.
+
+For each new release, increment both `CFBundleVersion` (Sparkle’s build number) and `CFBundleShortVersionString`. After packaging, run `sh Scripts/sign-updates.sh` on the signing Mac. It uses the `com.nijaru.Cue` Sparkle key in Keychain to generate `.build/dist/appcast.xml` and verify both signatures. Keep a secure backup of the signing key. Never commit it or send it to CI.
+
+The feed points to the versioned ZIP on GitHub. An approved release must attach the unchanged `appcast.xml` and matching ZIP to the same `v<version>` release. Rebuilding requires signing again. The scripts do not publish anything. Sparkle signatures are separate from Developer ID signing and notarization.
+
 ## Tests
 
 Optional offline integration tests use installed models and synthetic speech. Enable only the models you've installed:
