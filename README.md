@@ -13,7 +13,7 @@ sh Scripts/build-app.sh
 open .build/Cue.app
 ```
 
-On first launch, download a [model](#models) and allow microphone access. Grant Accessibility access to let Cue insert text at the cursor and handle Return and Escape. If the global shortcut is unavailable, Cue may also ask for Input Monitoring.
+On first launch, download a [model](#models) and allow microphone access. Grant Accessibility access for the global shortcut, insertion at the cursor, and Return and Escape controls.
 
 ## Dictation
 

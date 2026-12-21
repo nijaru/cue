@@ -14,6 +14,8 @@ struct DictationSettings: View {
     @AppStorage("dictationLanguage") private var language = "auto"
     @Bindable var setup: Setup
     let guide: PermissionGuide
+    @State private var showingPermissions = false
+    @State private var requestedAccessibility = false
     @AppStorage("automaticInsertion") private var automaticInsertion = true
     @AppStorage("activation") private var activation = Activation.tap
     @AppStorage("doubleTap") private var doubleTap = true
@@ -23,26 +25,27 @@ struct DictationSettings: View {
             if !setup.status.modelInstalled {
                 modelSetup
             }
-            if setup.status.needsPermissions {
+            if showingPermissions || setup.status.needsPermissions {
                 Section {
-                    if !setup.status.microphone {
-                        permissionRow("Microphone", purpose: "Record dictation", action: requestMicrophone)
-                    }
-                    if !setup.status.accessibility {
-                        permissionRow("Accessibility", purpose: "Insert text and handle Return and Escape") {
-                            guide.open(.accessibility)
-                        }
-                    }
-                    if setup.status.needsInputMonitoring {
-                        permissionRow("Input Monitoring", purpose: "Use the shortcut in other apps") {
-                            guide.open(.inputMonitoring)
+                    permissionRow("Microphone", purpose: "Record dictation",
+                                  granted: setup.status.microphone,
+                                  settings: AVCaptureDevice.authorizationStatus(for: .audio) != .notDetermined,
+                                  action: requestMicrophone)
+                    permissionRow("Accessibility", purpose: "Use shortcuts, insert text and handle Return and Escape",
+                                  granted: setup.status.accessibility, settings: requestedAccessibility) {
+                        if requestedAccessibility {
+                            guide.open()
+                        } else {
+                            requestedAccessibility = true
+                            let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
+                            _ = AXIsProcessTrustedWithOptions(options)
+                            setup.refresh()
                         }
                     }
                 } header: {
-                    Label("Permissions", systemImage: "exclamationmark.triangle.fill")
-                        .labelStyle(.titleAndIcon)
-                        .foregroundStyle(.primary, .orange)
+                    Text("Permissions")
                 }
+                .onAppear { showingPermissions = true }
             }
 
             Section("Shortcut") {
@@ -52,7 +55,7 @@ struct DictationSettings: View {
                     Label("Return and Escape go to the active app. Use the waveform controls or reopen Cue.", systemImage: "exclamationmark.triangle")
                         .font(.callout)
                         .foregroundStyle(.secondary)
-                } else if setup.status.shouldTryShortcut && !setup.status.shortcutActive && !setup.status.needsInputMonitoring {
+                } else if setup.status.shouldTryShortcut && !setup.status.shortcutActive {
                     Label("Reopen Cue to activate the shortcut.", systemImage: "arrow.clockwise")
                         .font(.callout)
                         .foregroundStyle(.secondary)
@@ -115,6 +118,12 @@ struct DictationSettings: View {
         .onChange(of: automaticInsertion) { setup.refresh() }
         .onChange(of: activation) { setup.monitor.reset() }
         .onChange(of: doubleTap) { setup.monitor.reset() }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didActivateApplicationNotification)) { note in
+            guard requestedAccessibility, !setup.status.accessibility,
+                  let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                  app.bundleIdentifier == "com.apple.systempreferences" else { return }
+            guide.show()
+        }
         .onDisappear { guide.dismiss() }
     }
 
@@ -163,7 +172,7 @@ struct DictationSettings: View {
         }
     }
 
-    private func permissionRow(_ name: String, purpose: String, action: @escaping () -> Void) -> some View {
+    private func permissionRow(_ name: String, purpose: String, granted: Bool, settings: Bool, action: @escaping () -> Void) -> some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(name)
@@ -173,10 +182,14 @@ struct DictationSettings: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
-            Button("Allow…", action: action)
-                .controlSize(.regular)
-                .fixedSize()
-                .accessibilityLabel("Allow \(name)")
+            if granted {
+                Label("Allowed", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.secondary, .green)
+            } else {
+                Button(settings ? "Open Settings…" : "Allow…", action: action)
+                    .fixedSize()
+                    .accessibilityLabel(settings ? "Open \(name) settings" : "Allow \(name)")
+            }
         }
     }
 }

@@ -26,16 +26,16 @@ import Testing
     #expect(status.shouldOfferSetup(hasLaunched: false))
 }
 
-@Test func permissionGuideFollowsMissingAccessOnly() {
+@Test func permissionRequirementsDoNotDependOnShortcutRegistration() {
     var status = SetupStatus(microphone: true, modelInstalled: true)
     #expect(status.needsPermissions)
-    #expect(PermissionGuide.Permission.accessibility.needed(for: status))
-    #expect(PermissionGuide.Permission.inputMonitoring.needed(for: status))
     status.accessibility = true
+    #expect(!status.needsPermissions)
+    #expect(status.controlsUnavailable)
     status.shortcutActive = true
     #expect(!status.needsPermissions)
-    #expect(!PermissionGuide.Permission.inputMonitoring.needed(for: status))
-    #expect(!PermissionGuide.Permission.accessibility.needed(for: status))
+    status.microphone = false
+    #expect(status.needsPermissions)
 }
 
 @Test func menuDictationDoesNotRequireKeyboardOrAccessibilityAccess() {
@@ -46,9 +46,7 @@ import Testing
     status.modelInstalled = true
     #expect(status.canRecord)
     #expect(!status.shouldTryShortcut)
-    #expect(status.needsInputMonitoring)
     status.shortcutEnabled = false
-    #expect(!status.needsInputMonitoring)
     #expect(status.canRecord)
 }
 
@@ -77,13 +75,9 @@ import Testing
 @Test func shortcutCanUseEitherGrant() {
     var status = SetupStatus(microphone: true, accessibility: true, modelInstalled: true)
     #expect(status.shouldTryShortcut)
-    #expect(status.needsInputMonitoring)
-    status.shortcutActive = true
-    #expect(!status.needsInputMonitoring)
     status.accessibility = false
     status.inputMonitoring = true
     #expect(status.shouldTryShortcut)
-    #expect(!status.needsInputMonitoring)
     status.shortcutEnabled = false
     #expect(!status.shouldTryShortcut)
 }

@@ -40,12 +40,6 @@ struct SettingsView: View {
         }
         .frame(width: 620, height: 450)
         .onChange(of: setup.status) { guide.refresh(setup.status) }
-        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didActivateApplicationNotification)) { notification in
-            guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
-                  app.processIdentifier != getpid(),
-                  app.bundleIdentifier != "com.apple.systempreferences" else { return }
-            guide.dismiss()
-        }
         .onDisappear { guide.dismiss() }
         // System Settings grants access asynchronously, often while Cue is inactive.
         .task(id: setup.status.needsPermissions || (setup.status.shouldTryShortcut && !setup.status.shortcutActive)) {

@@ -3,30 +3,17 @@ import SwiftUI
 /// Keep the actual running app within reach when System Settings covers Cue.
 @MainActor
 final class PermissionGuide {
-    enum Permission: String {
-        case accessibility = "Accessibility"
-        case inputMonitoring = "Input Monitoring"
+    private var panel: NSPanel?
 
-        var pane: String { self == .accessibility ? "Accessibility" : "ListenEvent" }
-
-        func needed(for status: SetupStatus) -> Bool {
-            switch self {
-            case .accessibility: !status.accessibility
-            case .inputMonitoring: status.needsInputMonitoring
-            }
-        }
+    func open() {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"),
+              NSWorkspace.shared.open(url) else { return }
+        show()
     }
 
-    private var panel: NSPanel?
-    private var permission: Permission?
-
-    func open(_ permission: Permission) {
-        dismiss()
-        guard let screen = NSScreen.main,
-              let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_\(permission.pane)"),
-              NSWorkspace.shared.open(url) else { return }
-        self.permission = permission
-        let view = NSHostingView(rootView: PermissionCard(permission: permission) { [weak self] in
+    func show() {
+        guard panel == nil, let screen = NSScreen.main else { return }
+        let view = NSHostingView(rootView: PermissionCard { [weak self] in
             self?.dismiss()
         })
         let frame = screen.visibleFrame
@@ -48,24 +35,22 @@ final class PermissionGuide {
     }
 
     func refresh(_ status: SetupStatus) {
-        if let permission, !permission.needed(for: status) { dismiss() }
+        if status.accessibility { dismiss() }
     }
 
     func dismiss() {
         panel?.orderOut(nil)
         panel = nil
-        permission = nil
     }
 }
 
 private struct PermissionCard: View {
-    let permission: PermissionGuide.Permission
     let close: () -> Void
 
     var body: some View {
         VStack(spacing: 12) {
             HStack {
-                Text(permission.rawValue)
+                Text("Accessibility")
                     .font(.headline)
                 Spacer()
                 Button("Close", systemImage: "xmark.circle.fill", action: close)
@@ -76,7 +61,7 @@ private struct PermissionCard: View {
             AppDragSource()
                 .frame(width: 68, height: 68)
                 .shadow(color: .black.opacity(0.18), radius: 6, y: 3)
-            Text("Drag Cue into the list, then turn it on.")
+            Text("Turn on Cue. If it’s missing, drag this icon into the list.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

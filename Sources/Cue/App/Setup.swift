@@ -15,7 +15,7 @@ struct SetupStatus: Equatable {
     var shortcutEnabled = true
 
     var controlsUnavailable: Bool { canRecord && accessibility && !controlsActive }
-    var needsPermissions: Bool { !microphone || !accessibility || needsInputMonitoring }
+    var needsPermissions: Bool { !microphone || !accessibility }
     var canRecord: Bool { microphone && modelInstalled }
 
     func shouldOfferSetup(hasLaunched: Bool) -> Bool {
@@ -23,7 +23,6 @@ struct SetupStatus: Equatable {
     }
 
     var shouldTryShortcut: Bool { shortcutEnabled && canRecord && (accessibility || inputMonitoring) }
-    var needsInputMonitoring: Bool { shortcutEnabled && canRecord && !shortcutActive && !inputMonitoring }
 }
 
 @MainActor
