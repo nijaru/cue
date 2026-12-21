@@ -28,11 +28,11 @@ final class LiveDictation {
         self.recognize = recognize
     }
 
-    var symbol: String {
+    var statusSymbol: String? {
         switch session.phase {
         case .recording: ready ? "stop.circle.fill" : "mic.badge.plus"
         case .processing: "ellipsis.circle"
-        case .idle: message == nil ? "waveform" : "exclamationmark.triangle"
+        case .idle: message == nil ? nil : "exclamationmark.triangle"
         }
     }
 

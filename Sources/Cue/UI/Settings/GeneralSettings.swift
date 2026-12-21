@@ -30,7 +30,7 @@ struct GeneralSettings: View {
                 .padding(.vertical, 4)
             }
 
-            Section("Updates") {
+            Section {
                 if updates.enabled {
                     UpdateButton(updates: updates)
                     Toggle("Automatically check for updates", isOn: Binding(
@@ -40,12 +40,15 @@ struct GeneralSettings: View {
                             get: { updates.install }, set: updates.setInstall))
                     }
                 } else {
-                    LabeledContent {
+                    LabeledContent("Source build") {
                         UpdateButton(updates: updates).controlSize(.small)
-                    } label: {
-                        Text("Source build")
-                        Text("Rebuild to update. Automatic updates require a packaged release.")
                     }
+                }
+            } header: {
+                Text("Updates")
+            } footer: {
+                if !updates.enabled {
+                    Text("Rebuild from source to update Cue.")
                 }
             }
 

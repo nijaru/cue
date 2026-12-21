@@ -10,7 +10,7 @@ struct Cue: App {
     @State private var selection: AudioFileSelection?
 
     var body: some Scene {
-        MenuBarExtra("Cue", systemImage: setup.dictation.symbol, isInserted: Binding(
+        MenuBarExtra(isInserted: Binding(
             get: { presence.placement.inMenuBar },
             set: {
                 if presence.placement.inMenuBar != $0 {
@@ -23,6 +23,12 @@ struct Cue: App {
             UpdateButton(updates: setup.updates)
             SettingsLink().keyboardShortcut(",")
             Button("Quit Cue") { NSApplication.shared.terminate(nil) }.keyboardShortcut("q")
+        } label: {
+            if let symbol = setup.dictation.statusSymbol {
+                Image(systemName: symbol).accessibilityLabel("Cue")
+            } else {
+                Image(nsImage: CueAppIcon.menuBar).accessibilityLabel("Cue")
+            }
         }
 
         Window("Transcript", id: "transcript") {
@@ -83,7 +89,7 @@ struct UpdateButton: View {
         if updates.enabled {
             Button("Check for Updates…", action: updates.check).disabled(!updates.canCheck)
         } else {
-            Button("View Updates on GitHub…") {
+            Button("View Releases…") {
                 NSWorkspace.shared.open(URL(string: "https://github.com/nijaru/cue/releases")!)
             }
         }
