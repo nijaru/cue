@@ -142,7 +142,8 @@ private struct CueMenu: View {
                             Text(model.name)
                         }
                     }
-                    .disabled(setup.modelOperation.task != nil || dictation.session.phase != .idle)
+                    .disabled(model == setup.status.model || setup.modelOperation.task != nil
+                              || dictation.session.phase != .idle)
                 }
                 if !installedModels.isEmpty { Divider() }
                 Button("Manage Models…") {

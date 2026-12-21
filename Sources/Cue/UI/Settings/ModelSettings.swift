@@ -130,7 +130,7 @@ struct ModelSettings: View {
                         .accessibilityLabel("Selected")
                 } else {
                     Button("Use") {
-                        operation.run(model, setup: setup) { try await model.select() }
+                        setup.selectModel(model)
                     }
                     .controlSize(.small)
                     .disabled(busy)

@@ -75,6 +75,40 @@ struct ModelLibraryTests {
         }
     }
 
+    @Test(.timeLimit(.minutes(4)), .enabled(if: ProcessInfo.processInfo.environment["CUE_TEST_ULTRA"] == "1"))
+    func failedUltraSwitchPreservesNanoAndAllowsRetry() async throws {
+        let fm = FileManager.default
+        let library = try temporaryFolder()
+        defer { try? fm.removeItem(at: library) }
+        let nano = SpeechModel.nano.directory
+        let ultra = SpeechModel.ultra.directory
+        try await SpeechModel.$root.withValue(library) {
+            for (model, source) in [(SpeechModel.nano, nano), (.ultra, ultra)] {
+                try #require(model.directory.path.hasPrefix(library.path + "/"))
+                try fm.createDirectory(at: model.directory.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try fm.copyItem(at: source, to: model.directory)
+            }
+            try await SpeechModel.nano.select()
+            // Preserve file size so the switch reaches integrity verification after eviction.
+            let vocab = SpeechModel.ultra.directory.appending(path: "parakeet_vocab.json")
+            let original = try Data(contentsOf: vocab)
+            var damaged = original
+            damaged[0] ^= 1
+            try damaged.write(to: vocab, options: .atomic)
+            await #expect(throws: CueError.invalidDownload("parakeet_vocab.json")) {
+                try await SpeechModel.ultra.select()
+            }
+            #expect(SpeechModel.selected == .nano)
+            try await Transcription.prewarm()
+            try original.write(to: vocab, options: .atomic)
+            try await SpeechModel.ultra.select()
+            #expect(SpeechModel.selected == .ultra)
+            try await SpeechModel.nano.select()
+            #expect(SpeechModel.selected == .nano)
+            await Transcription.releaseModels()
+        }
+    }
+
     @Test(.timeLimit(.minutes(4)), .enabled(if: ProcessInfo.processInfo.environment["CUE_TEST_NANO"] == "1"))
     func compatibleNonCatalogImportSelectionAndRemoval() async throws {
         let fm = FileManager.default

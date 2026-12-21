@@ -129,9 +129,16 @@ final class Setup: NSObject {
     }
 
     func selectModel(_ model: SpeechModel) {
-        guard modelOperation.task == nil, dictation.session.phase == .idle else { return }
+        guard model != status.model, modelOperation.task == nil, dictation.session.phase == .idle else { return }
         modelOperation.run(model, setup: self) {
-            try await model.select()
+            do {
+                try await model.select()
+            } catch {
+                // The pool evicts the previous recognizer before loading a candidate.
+                let active = SpeechModel.selected
+                if active.installed { self.warm(active) }
+                throw error
+            }
         }
     }
 

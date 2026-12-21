@@ -18,7 +18,7 @@ actor RecognizerPool {
 
     private let idle: Duration
     private let load: @Sendable (SpeechModel) async throws -> Recognizer
-    private var resident: (model: SpeechModel, recognize: Recognizer)?
+    private var resident: (model: SpeechModel, directory: URL, recognize: Recognizer)?
     private var busy = false
     private var waiters: [(id: UUID, continuation: CheckedContinuation<Void, any Error>)] = []
     private var expiry: Task<Void, Never>?
@@ -34,11 +34,14 @@ actor RecognizerPool {
         try await acquire()
         defer { finish() }
         try Task.checkCancellation()
-        if let resident, resident.model == model { return try await perform(resident.recognize) }
+        let directory = model.directory
+        if let resident, resident.model == model, resident.directory == directory {
+            return try await perform(resident.recognize)
+        }
         resident = nil
         let recognize = try await load(model)
-        resident = (model, recognize)
         try Task.checkCancellation()
+        resident = (model, directory, recognize)
         return try await perform(recognize)
     }
 
