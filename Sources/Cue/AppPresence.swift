@@ -63,6 +63,19 @@ struct GeneralSettings: View {
 
     var body: some View {
         Section {
+            HStack(spacing: 14) {
+                Image(systemName: "waveform")
+                    .font(.system(size: 32, weight: .medium))
+                    .foregroundStyle(.tint)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Cue").font(.title.bold())
+                    Text("On-device dictation").foregroundStyle(.secondary)
+                }
+            }
+            .padding(.vertical, 6)
+        }
+        Section {
             Toggle("Show in menu bar", isOn: $presence.placement.inMenuBar)
             Toggle("Always show in Dock", isOn: $presence.placement.alwaysInDock)
             Toggle("Launch at login", isOn: Binding(

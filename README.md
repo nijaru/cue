@@ -42,9 +42,8 @@ editor. If direct replacement isn't supported, Cue copies the text and
 tries the editor’s **Edit → Paste** command. It never simulates keystrokes
 or presses Return. Multiline dictation is copy-only.
 
-In **Settings → Dictation → Output**, choose **Insert at cursor** or
-**Copy to clipboard**. The latter never tries to edit the app. Cue also
-copies if the editor is unavailable. Automatic copying skips detected secure fields and won't
+Turn off **Auto-insert** in **Settings → Dictation** to copy the result
+instead of inserting it. Cue also copies if the editor is unavailable. Automatic copying skips detected secure fields and won't
 overwrite something you copied during dictation. **Copy Last** and
 **Paste Last** let you recover the last result until it's replaced or Cue
 quits. Paste Last targets the currently focused editor.
@@ -63,16 +62,15 @@ turns off on stop or discard, including during transcription.
 In **Settings → Dictation**, turn on **Lower volume** to reduce system
 playback to a percentage of its original volume. Click the muted speaker
 to mute instead. Cue attempts to restore the original device on stop or
-discard without overriding manual edits. **Start sound** previews your selection
-and plays once when the microphone is ready. Choose Soft, Wood or Lift,
-or leave it **Off** (the default).
+discard without overriding manual edits. **Start sound** plays once when the
+microphone is ready. It defaults to on. Turn it back on to preview it.
 
 Live takes shorter than 150 ms or effectively silent skip inference.
 Cue trims only quiet edges, keeping 200 ms of context and internal pauses.
 
 ## Manual shortcut check
 
-Missing permissions appear at the top of Settings. For Accessibility or
+Missing permissions appear at the top of **Settings → Dictation**. For Accessibility or
 Input Monitoring, click **Allow…** and drag Cue from the floating card
 into the list in System Settings, or turn on the existing entry. If an
 older build signed with a different identity is already enabled, remove

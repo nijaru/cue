@@ -5,7 +5,7 @@ import SwiftUI
 struct FeedbackSettings: View {
     @AppStorage("recordingOutput") private var mode = RecordingFeedback.Mode.unchanged
     @AppStorage("recordingDimLevel") private var level = 0.2
-    @AppStorage("startSound") private var startSound = RecordingFeedback.Preferences.saved().startSound
+    @AppStorage("readySoundEnabled") private var startSound = RecordingFeedback.Preferences.saved().startSound
 
     var body: some View {
         Toggle("Lower volume", isOn: Binding(
@@ -24,55 +24,42 @@ struct FeedbackSettings: View {
                     Slider(value: Binding(
                         get: { mode == .mute ? 0 : level },
                         set: {
-                            level = ($0 * 5).rounded() / 5
+                            level = ($0 * 10).rounded() / 10
                             mode = level == 0 ? .mute : .dim
                         }
-                    ), in: 0...1, step: 0.2)
+                    ), in: 0...1, step: 0.1)
                     .accessibilityLabel("Volume while recording")
                     Text(mode == .mute ? "Mute" : level.formatted(.percent.precision(.fractionLength(0))))
                         .monospacedDigit().foregroundStyle(.secondary).frame(width: 42, alignment: .trailing)
                 }
             }
         }
-        Picker("Start sound", selection: $startSound) {
-            Text("Off").tag(RecordingFeedback.Sound.none)
-            Divider()
-            ForEach(RecordingFeedback.Sound.allCases.dropFirst(), id: \.self) { sound in
-                Text(verbatim: sound.rawValue).tag(sound)
+        Toggle("Start sound", isOn: $startSound)
+            .help("Play a sound when the microphone is ready.")
+            .onChange(of: startSound) {
+                if startSound { ReadySound.play() }
             }
-        }
-        .onChange(of: startSound) { startSound.play() }
     }
 }
 
 @MainActor
 final class RecordingFeedback {
     enum Mode: String { case unchanged, dim, mute }
-    enum Sound: String, CaseIterable {
-        case none = "None"
-        case soft = "Soft", wood = "Wood", lift = "Lift"
-
-        @MainActor private static var playing: NSSound?
-
-        @MainActor func play() {
-            Self.playing?.stop()
-            Self.playing = wave.flatMap { NSSound(data: $0) }
-            Self.playing?.volume = 0.35
-            Self.playing?.play()
-        }
-    }
 
     struct Preferences {
         var mode: Mode = .unchanged
         var level: Double = 0.2
-        var startSound = Sound.none
+        var startSound = true
 
         static func saved(_ defaults: UserDefaults = .standard) -> Self {
-            let sound = defaults.string(forKey: "startSound")
+            let sound = defaults.object(forKey: "readySoundEnabled") as? Bool
+                ?? defaults.string(forKey: "startSound").map { $0 != "None" }
+                ?? (defaults.object(forKey: "recordingSounds") as? Bool)
+                ?? true
             let level = defaults.double(forKey: "recordingDimLevel")
             return Self(mode: Mode(rawValue: defaults.string(forKey: "recordingOutput") ?? "") ?? .unchanged,
                         level: level > 0 && level <= 1 ? level : 0.2,
-                        startSound: sound.flatMap(Sound.init(rawValue:)) ?? (sound != nil || defaults.bool(forKey: "recordingSounds") ? .soft : .none))
+                        startSound: sound)
         }
     }
 
@@ -102,7 +89,7 @@ final class RecordingFeedback {
 
     private let preferences: () -> Preferences
     private let open: (Mode) -> Output?
-    private let play: (Sound) -> Void
+    private let play: () -> Void
     private let pause: @MainActor (Duration) async throws -> Void
     private var active = false
     private var changes: [AudioDeviceID: Change] = [:]
@@ -110,11 +97,11 @@ final class RecordingFeedback {
 
     convenience init() {
         self.init(preferences: { Preferences.saved() }, open: Output.system,
-                  play: { $0.play() }, pause: { try await Task.sleep(for: $0) })
+                  play: ReadySound.play, pause: { try await Task.sleep(for: $0) })
     }
 
     init(preferences: @escaping () -> Preferences, open: @escaping (Mode) -> Output?,
-         play: @escaping (Sound) -> Void, pause: @escaping @MainActor (Duration) async throws -> Void) {
+         play: @escaping () -> Void, pause: @escaping @MainActor (Duration) async throws -> Void) {
         self.preferences = preferences
         self.open = open
         self.play = play
@@ -126,7 +113,7 @@ final class RecordingFeedback {
         restore()
         let settings = preferences()
         active = true
-        if settings.startSound != .none { play(settings.startSound) }
+        if settings.startSound { play() }
         guard settings.mode != .unchanged, settings.mode == .mute || settings.level < 1,
               let output = open(settings.mode), changes[output.id] == nil,
               let original = output.read(), original > 0, original <= 1 else { return }
@@ -137,7 +124,7 @@ final class RecordingFeedback {
         ramp = Task { [weak self, pause] in
             for step in 1...steps {
                 // Let the short start cue through before engaging hardware mute.
-                if step > 1 || (mute && settings.startSound != .none) {
+                if step > 1 || (mute && settings.startSound) {
                     do { try await pause(.milliseconds(step == 1 ? 100 : 16)) } catch { return }
                 }
                 let t = Float(step) / Float(steps)

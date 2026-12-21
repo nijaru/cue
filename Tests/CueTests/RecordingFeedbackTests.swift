@@ -25,14 +25,14 @@ struct RecordingFeedbackTests {
         var settings = RecordingFeedback.Preferences()
         var device = Device()
         var opened: [RecordingFeedback.Mode] = []
-        var sounds: [RecordingFeedback.Sound] = []
+        var sounds = 0
         var onTick: () -> Void = {}
 
         func make() -> RecordingFeedback {
             RecordingFeedback(preferences: { self.settings }, open: { mode in
                 self.opened.append(mode)
                 return self.device.output
-            }, play: { self.sounds.append($0) }, pause: { _ in self.onTick() })
+            }, play: { self.sounds += 1 }, pause: { _ in self.onTick() })
         }
     }
 
@@ -41,46 +41,46 @@ struct RecordingFeedbackTests {
         let feedback = f.make()
         feedback.start()
         feedback.stop()
-        #expect(f.sounds.isEmpty)
-        f.settings.startSound = .soft
+        #expect(f.sounds == 1)
+        f.settings.startSound = false
+        feedback.start()
+        feedback.stop()
+        #expect(f.sounds == 1)
+        f.settings.startSound = true
         feedback.start()
         feedback.start()
         feedback.stop()
         feedback.stop()
-        #expect(f.sounds == [.soft])
-        f.settings.startSound = .lift
-        feedback.start()
-        feedback.stop()
-        #expect(f.sounds == [.soft, .lift])
+        #expect(f.sounds == 2)
         #expect(f.opened.isEmpty)
     }
 
-    @Test func startSoundOverridesLegacyToggle() throws {
+    @Test func startSoundRespectsPreviousChoices() throws {
         let suite = UUID().uuidString
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        #expect(RecordingFeedback.Preferences.saved(defaults).startSound == .none)
-        defaults.set(true, forKey: "recordingSounds")
-        #expect(RecordingFeedback.Preferences.saved(defaults).startSound == .soft)
-        defaults.set("None", forKey: "startSound")
-        #expect(RecordingFeedback.Preferences.saved(defaults).startSound == .none)
-        defaults.set("Purr", forKey: "startSound")
-        #expect(RecordingFeedback.Preferences.saved(defaults).startSound == .soft)
+        func enabled() -> Bool { RecordingFeedback.Preferences.saved(defaults).startSound }
+        #expect(enabled())
+        defaults.set(false, forKey: "recordingSounds")
+        #expect(!enabled())
         defaults.set("Wood", forKey: "startSound")
-        #expect(RecordingFeedback.Preferences.saved(defaults).startSound == .wood)
+        #expect(enabled())
+        defaults.set("None", forKey: "startSound")
+        #expect(!enabled())
+        defaults.set(true, forKey: "readySoundEnabled")
+        #expect(enabled())
+        defaults.set(false, forKey: "readySoundEnabled")
+        #expect(!enabled())
     }
 
-    @Test func shortReadyNotesDecodeWithoutPlayback() throws {
-        #expect(RecordingFeedback.Sound.none.wave == nil)
-        for sound in RecordingFeedback.Sound.allCases.dropFirst() {
-            let data = try #require(sound.wave)
-            let decoded = try #require(NSSound(data: data))
-            #expect(abs(decoded.duration - 0.09) < 0.001)
-            let samples = data.dropFirst(44).withUnsafeBytes { Array($0.bindMemory(to: Int16.self)) }
-            #expect(samples.first == 0 && samples.last == 0)
-            let peak = samples.map { abs(Int($0)) }.max() ?? 0
-            #expect(peak > 5000 && peak < 20000)
-        }
+    @Test func shortReadyNoteDecodesWithoutPlayback() throws {
+        let data = ReadySound.wave
+        let decoded = try #require(NSSound(data: data))
+        #expect(abs(decoded.duration - 0.09) < 0.001)
+        let samples = data.dropFirst(44).withUnsafeBytes { Array($0.bindMemory(to: Int16.self)) }
+        #expect(samples.first == 0 && samples.last == 0)
+        let peak = samples.map { abs(Int($0)) }.max() ?? 0
+        #expect(peak > 5000 && peak < 20000)
     }
 
     @Test func fullVolumeLeavesDeviceAlone() {
@@ -154,9 +154,21 @@ struct RecordingFeedbackTests {
         #expect(f.device.writes == [0])
     }
 
+    @Test func stoppingDuringReadySoundCancelsMute() async {
+        let f = Fixture()
+        f.settings.mode = .mute
+        let feedback = f.make()
+        f.onTick = { [weak feedback] in feedback?.stop() }
+        feedback.start()
+        await feedback.ramp?.value
+        #expect(f.sounds == 1)
+        #expect(f.device.writes.isEmpty)
+    }
+
     @Test func interruptedRampCannotWriteIntoNextTake() async {
         let f = Fixture()
         f.settings.mode = .dim
+        f.settings.startSound = false
         let feedback = f.make()
         f.onTick = { [weak feedback, weak f] in
             feedback?.stop()
@@ -178,7 +190,7 @@ struct RecordingFeedbackTests {
         let b = Device()
         var output = a.output
         let feedback = RecordingFeedback(preferences: { .init(mode: .dim) }, open: { _ in output },
-                                         play: { _ in }, pause: { _ in })
+                                         play: {}, pause: { _ in })
         feedback.start()
         await feedback.ramp?.value
         a.readable = false
@@ -199,7 +211,7 @@ struct RecordingFeedbackTests {
         var writes: [Float] = []
         let feedback = RecordingFeedback(preferences: { .init(mode: .dim) }, open: { _ in
             .init(read: { level }, write: { value in writes.append(value); return true })
-        }, play: { _ in }, pause: { _ in
+        }, play: {}, pause: { _ in
             if writes.count >= 2 { level = writes[writes.count - 2] }
         })
         feedback.start()
@@ -213,7 +225,7 @@ struct RecordingFeedbackTests {
         var writes: [Float] = []
         let feedback = RecordingFeedback(preferences: { .init(mode: .mute) }, open: { _ in
             .init(read: { 1 }, write: { writes.append($0); return true })
-        }, play: { _ in }, pause: { _ in })
+        }, play: {}, pause: { _ in })
         feedback.start()
         await feedback.ramp?.value
         feedback.stop()

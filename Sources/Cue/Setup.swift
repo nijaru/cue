@@ -20,6 +20,20 @@ struct SetupStatus: Equatable {
 
 @MainActor
 final class Setup: NSObject, ObservableObject {
+    enum Page {
+        case general, dictation, models
+
+        var height: CGFloat {
+            switch self {
+            case .dictation: 480
+            case .models: 300
+            case .general: 270
+            }
+        }
+    }
+
+    @Published var page = Page.general
+    let modelOperation = ModelOperation()
     let dictation = LiveDictation(insertion: .system)
     private let panel = DictationPanel()
     private let feedback = RecordingFeedback()
@@ -152,36 +166,22 @@ struct SetupSettings: View {
     let presence: AppPresence
     @AppStorage("automaticInsertion") private var automaticInsertion = true
     @State private var guide = PermissionGuide()
-    @State private var page = Page.dictation
-
-    private enum Page {
-        case dictation, models, general
-
-        var height: CGFloat {
-            switch self {
-            case .dictation: 480
-            case .models: 300
-            case .general: 220
-            }
-        }
-    }
-
     @AppStorage("activation") private var activation = Activation.tap
     @AppStorage("doubleTap") private var doubleTap = true
 
     var body: some View {
-        TabView(selection: $page) {
-            Tab("Dictation", systemImage: "waveform", value: Page.dictation) {
-                dictationSettings
-            }
-            Tab("Models", systemImage: "square.stack.3d.up", value: Page.models) {
-                Form { ModelSettings(setup: setup) }.formStyle(.grouped)
-            }
-            Tab("General", systemImage: "gearshape", value: Page.general) {
+        TabView(selection: $setup.page) {
+            Tab("General", systemImage: "gearshape", value: Setup.Page.general) {
                 Form { GeneralSettings(presence: presence) }.formStyle(.grouped)
             }
+            Tab("Dictation", systemImage: "waveform", value: Setup.Page.dictation) {
+                dictationSettings
+            }
+            Tab("Models", systemImage: "square.stack.3d.up", value: Setup.Page.models) {
+                Form { ModelSettings(setup: setup) }.formStyle(.grouped)
+            }
         }
-        .frame(width: 490, height: page.height)
+        .frame(width: 490, height: setup.page.height)
         .onChange(of: setup.status) { guide.refresh(setup.status) }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didActivateApplicationNotification)) { notification in
             guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
@@ -242,20 +242,14 @@ struct SetupSettings: View {
                     }
                 }
                 if setup.status.accessibility {
-                    Picker("Output", selection: $automaticInsertion) {
-                        Text("Insert at cursor").tag(true)
-                        Text("Copy to clipboard").tag(false)
-                    }
-                    .disabled(setup.dictation.session.phase != .idle)
-                } else {
-                    LabeledContent("Output", value: "Copy to clipboard")
+                    Toggle("Auto-insert", isOn: $automaticInsertion)
+                        .disabled(setup.dictation.session.phase != .idle)
+                        .help("Insert at the cursor. When off, copy to the clipboard instead.")
                 }
             }
-            if setup.status.microphone {
-                Section("Recording") {
-                    MicrophonePicker()
-                    FeedbackSettings()
-                }
+            Section("Recording") {
+                if setup.status.microphone { MicrophonePicker() }
+                FeedbackSettings()
             }
         }
         .formStyle(.grouped)

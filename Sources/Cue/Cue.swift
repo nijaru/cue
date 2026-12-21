@@ -67,7 +67,11 @@ private struct CueMenu: View {
             if setup.status.canRecord {
                 Button("Start Dictation") { dictation.send(.toggle) }
             } else {
-                Button("Set Up Dictation…") { openSettings() }
+                Button("Set Up Dictation…") {
+                    setup.page = setup.status.microphone ? .models : .dictation
+                    openSettings()
+                    NSApp.activate()
+                }
             }
             if let message = dictation.message { Text(message) }
         case .recording(let id):

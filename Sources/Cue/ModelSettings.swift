@@ -1,48 +1,58 @@
 import CueCore
 import SwiftUI
 
+// Transfers outlive the Settings window, including progress, cancellation and errors.
+@MainActor @Observable
+final class ModelOperation {
+    var task: Task<Void, Never>?
+    var pending: SpeechModel?
+    var progress: Double?
+    var failure: String?
+}
+
 struct ModelSettings: View {
     @ObservedObject var setup: Setup
-    @State private var operation: Task<Void, Never>?
-    @State private var pending: SpeechModel?
-    @State private var progress: Double?
-    @State private var failure: String?
+    private var operation: ModelOperation { setup.modelOperation }
 
     var body: some View {
         Section("Speech model") {
             ForEach(SpeechModel.allCases, id: \.self) { model in
                 LabeledContent {
-                    if pending == model {
-                        if let progress {
+                    if operation.pending == model {
+                        if let progress = operation.progress {
                             ProgressView(value: progress).frame(width: 72)
                         } else {
                             ProgressView().controlSize(.small)
                         }
-                        Button("Cancel") { operation?.cancel() }
+                        Button("Cancel") { operation.task?.cancel() }
                     } else if !model.installed || setup.needsRepair.contains(model) {
                         Button(model.installed ? "Repair" : "Download") { download(model) }
-                            .disabled(operation != nil)
+                            .disabled(operation.task != nil)
                     } else if setup.status.model == model {
                         Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
                             .accessibilityLabel("Selected")
                     } else {
                         Button("Use") { run(model) { try await model.select() } }
-                            .disabled(operation != nil || setup.dictation.session.phase != .idle)
+                            .disabled(operation.task != nil || setup.dictation.session.phase != .idle)
                     }
                 } label: {
                     Text(model.name)
-                    Text(model == .nano ? "\(model.size) · Core ML · q8" : "\(model.size) · Core ML")
+                    Text(model.size)
                 }
             }
-            HStack {
-                Button("Import Model…", action: chooseFolder).disabled(operation != nil)
-                    .help("Import a Cohere Transcribe 2 Nano q8 or Parakeet Ultra Core ML folder.")
-                if operation != nil && pending == nil {
+            HStack(spacing: 12) {
+                Button("Import Model…", action: chooseFolder).disabled(operation.task != nil)
+                if operation.task != nil && operation.pending == nil {
                     ProgressView().controlSize(.small)
-                    Button("Cancel") { operation?.cancel() }
+                    Button("Cancel") { operation.task?.cancel() }
+                } else {
+                    Text("Core ML folders only: Cohere Transcribe 2 Nano q8 or Parakeet Ultra.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            if let failure { Text(failure).foregroundStyle(.secondary) }
+            if let failure = operation.failure { Text(failure).foregroundStyle(.secondary) }
         }
     }
 
@@ -50,7 +60,7 @@ struct ModelSettings: View {
         run(model) {
             try await model.install { fraction in
                 Task { @MainActor in
-                    if pending == model { progress = fraction }
+                    if operation.pending == model { operation.progress = fraction }
                 }
             }
             setup.needsRepair.remove(model)
@@ -76,19 +86,19 @@ struct ModelSettings: View {
     }
 
     private func run(_ model: SpeechModel?, action: @escaping @MainActor () async throws -> Void) {
-        guard operation == nil else { return }
-        failure = nil
-        pending = model
-        operation = Task {
+        guard operation.task == nil else { return }
+        operation.failure = nil
+        operation.pending = model
+        operation.task = Task {
             do {
                 try await action()
             } catch {
                 if case CueError.invalidDownload = error, let model { setup.needsRepair.insert(model) }
-                if !Task.isCancelled { failure = error.localizedDescription }
+                if !Task.isCancelled { operation.failure = error.localizedDescription }
             }
-            pending = nil
-            progress = nil
-            operation = nil
+            operation.pending = nil
+            operation.progress = nil
+            operation.task = nil
             setup.refresh()
         }
     }
