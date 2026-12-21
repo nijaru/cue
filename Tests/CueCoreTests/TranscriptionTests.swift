@@ -48,6 +48,6 @@ import Testing
     try Data("not audio".utf8).write(to: url)
     defer { try? FileManager.default.removeItem(at: url) }
     await #expect(throws: CueError.invalidAudio) { try await Transcription.decode(url) }
-    #expect(!SpeechModel.nano.matches(url))
-    #expect(throws: CueError.invalidDownload(SpeechModel.nano.filename)) { try SpeechModel.nano.verify(url) }
+    #expect(!SpeechModel.nano.asset.matches(url))
+    #expect(throws: CueError.invalidDownload(SpeechModel.nano.filename)) { try SpeechModel.nano.asset.verify(url) }
 }

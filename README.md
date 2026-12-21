@@ -29,9 +29,15 @@ CUE_TEST_ULTRA=1 swift test --filter failedUltraSwitch  # requires Nano too
 - **Default shortcut:** double-tap Right ⌘ (configurable in **Settings → Dictation** to Tap, Hold, or Both with a left or right modifier, function key, or key combination).
 - **Escape** discards an active recording or transcription.
 - **Hover** over the floating waveform pill to reveal Stop and Discard controls.
-- **Delivery:** replaces the selection in the original focused editor when supported, falling back to the editor's **Edit → Paste** command or the clipboard without simulating keystrokes. Consecutive takes in the same editor insert a separating space automatically.
+- **Insert at Cursor:** turn off to copy text instead. When enabled, Cue replaces the selection in the original focused editor when supported, falling back to the editor's **Edit → Paste** command or the clipboard without simulating keystrokes. Consecutive takes in the same editor insert a separating space automatically.
 - **Recovery:** **Copy Last** and **Paste Last** keep the most recent result in memory without writing a transcript archive.
 - **Audio:** Automatic input prefers a non-Bluetooth microphone when the system default is a headset. Optional volume lowering and a microphone-ready sound are configurable in **Settings → Dictation**.
+
+### Optional cleanup
+
+**Settings → Dictation → Cleanup** removes fillers and tidies punctuation in English live dictation. It’s off by default. Enabling it requires a separate [Emberon-2](https://huggingface.co/PromethicLabs/Emberon-2) download (200 MB). Disable it to keep the model without running it, or remove it in **Models**.
+
+Cue uses the original transcript if cleanup fails, takes longer than 600 ms, or changes words beyond the allowed filler and capitalization edits. Cleanup can’t tell background speech from your voice. File transcription and the CLI skip it.
 
 ### Permissions
 
@@ -77,4 +83,4 @@ Text goes to stdout, diagnostics to stderr, and failures exit nonzero. Keep `CTr
 
 ## License
 
-Cue is [MIT licensed](LICENSE). The app includes license notices for transcribe.cpp and its dependencies. Model weights are downloaded separately and subject to the terms on their model cards.
+Cue is [MIT licensed](LICENSE). The app includes notices for transcribe.cpp, its dependencies, and llama.cpp. Emberon-2 uses the [LFM Open License](https://huggingface.co/PromethicLabs/Emberon-2#license--attribution), which has commercial revenue restrictions. Model weights are downloaded separately and subject to the terms on their model cards.

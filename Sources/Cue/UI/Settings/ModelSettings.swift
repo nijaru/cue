@@ -44,6 +44,20 @@ struct ModelSettings: View {
                 }
             }
 
+            if setup.cleanup.installed {
+                Section("Cleanup") {
+                    LabeledContent("Emberon-2") {
+                        Text("200 MB").foregroundStyle(.secondary)
+                        Button("Remove Emberon-2", systemImage: "trash", role: .destructive) {
+                            setup.cleanup.remove()
+                        }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                        .disabled(busy || setup.cleanup.task != nil)
+                    }
+                }
+            }
+
             Section {
                 LabeledContent("Local model") {
                     if operation.task != nil && operation.pending == nil {

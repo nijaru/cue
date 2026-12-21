@@ -38,6 +38,7 @@ final class AppPresence: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         prepareToQuit?()
         Task { @MainActor in
+            await Cleanup.shared.shutdown()
             await Transcription.shutdown()
             sender.reply(toApplicationShouldTerminate: true)
         }

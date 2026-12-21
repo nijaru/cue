@@ -35,15 +35,15 @@ extension SpeechModel {
         guard let bytes = try stage.resourceValues(forKeys: [.fileSizeKey]).fileSize, bytes > 0 else {
             throw CueError.unsupportedModel
         }
-        let digest = try Self.digest(stage)
+        let digest = try ModelAsset.digest(stage)
         return try await RecognizerPool.shared.modifyLibrary {
             let model = available.first { $0.sha256 == digest } ?? local(file, bytes: bytes, digest: digest)
-            if (try? model.verify(model.url)) != nil { return model }
+            if (try? model.asset.verify(model.url)) != nil { return model }
             // A GGUF can contain a non-speech model. Exercise the actual decoder
             // on the staged copy before exposing anything in the library.
             let recognize = try GGUFRecognizer.load(file: stage, model: model)
             _ = try await recognize((0..<16_000).map { sin(Float($0) * 0.1) * 0.02 }, nil)
-            try model.publish(stage)
+            try model.asset.publish(stage)
             return model
         }
     }

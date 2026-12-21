@@ -6,6 +6,7 @@ import Foundation
 final class LiveDictation {
     let session = DictationSession()
     var automaticInsertion = true
+    weak var cleanup: CleanupSettings?
     private(set) var last: String?
     private(set) var message: String?
     private(set) var startedAt: Date?
@@ -74,12 +75,14 @@ final class LiveDictation {
             let target = insertion.target(automatic: automaticInsertion)
             let model = SpeechModel.selected
             let language = model.dictationLanguage
+            let clean = cleanup?.enabled == true && (language == nil || language == "en")
+            if clean { Task(priority: .utility) { try? await Cleanup.shared.prepare() } }
             if recognize == nil {
                 Task(priority: .utility) { try? await Transcription.prewarm(model) }
             }
             work = Task { [capturing] in
                 await capturing?.value
-                await run(take, id: id, target: target, model: model, language: language)
+                await run(take, id: id, target: target, model: model, language: language, clean: clean)
             }
             capturing = work
         case .processing:
@@ -105,7 +108,7 @@ final class LiveDictation {
     }
 
     private func run(_ take: Recording, id: UUID, target: TextInsertion.Target,
-                     model: SpeechModel, language: String?) async {
+                     model: SpeechModel, language: String?, clean: Bool) async {
         do {
             try Task.checkCancellation()
             if recognize == nil && !model.installed { throw CueError.missingModel }
@@ -116,7 +119,9 @@ final class LiveDictation {
             let raw: String
             if let recognize { raw = try await recognize(samples) }
             else { raw = try await Transcription.transcribe(samples: samples, model: model, language: language) }
-            let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            let transcript = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            let text = clean ? await Cleanup.shared.apply(transcript, language: language) : transcript
+            try Task.checkCancellation()
             session.finish(id) {
                 if text.isEmpty {
                     message = "No speech detected."

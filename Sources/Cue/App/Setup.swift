@@ -51,6 +51,7 @@ final class Setup: NSObject {
 
     var page = Page.general
     let modelOperation = ModelOperation()
+    let cleanup = CleanupSettings()
     let dictation = LiveDictation(insertion: .system)
     @ObservationIgnored private let panel = DictationPanel()
     @ObservationIgnored private let feedback = RecordingFeedback()
@@ -73,7 +74,11 @@ final class Setup: NSObject {
 
     override init() {
         super.init()
-        pressure.setEventHandler { Task { await Transcription.releaseModels() } }
+        dictation.cleanup = cleanup
+        pressure.setEventHandler {
+            Task { await Transcription.releaseModels() }
+            Task { await Cleanup.shared.release() }
+        }
         pressure.resume()
         observeDictation()
         refreshMicrophones()
@@ -100,6 +105,7 @@ final class Setup: NSObject {
     func terminate() {
         monitor.setEnabled(false)
         modelOperation.task?.cancel()
+        cleanup.task?.cancel()
         dictation.send(.cancel)
         feedback.stop()
     }

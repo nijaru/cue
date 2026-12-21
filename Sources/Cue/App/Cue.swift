@@ -190,7 +190,7 @@ private struct CueMenu: View {
                 }
             }
             if setup.status.accessibility {
-                Toggle("Auto-insert", isOn: $automaticInsertion)
+                Toggle("Insert at Cursor", isOn: $automaticInsertion)
                     .disabled(dictation.session.phase != .idle)
                     .onChange(of: automaticInsertion) { setup.refresh() }
             }

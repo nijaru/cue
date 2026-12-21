@@ -26,12 +26,14 @@ otool -l "$bin/CueApp" | awk '/cmd LC_RPATH/ { getline; getline; sub(/^ *path /,
         /*/PackageFrameworks) install_name_tool -delete_rpath "$path" "$app/Contents/MacOS/Cue" ;;
     esac
 done
-ditto "$bin/CTranscribe.framework" "$app/Contents/Frameworks/CTranscribe.framework"
+for framework in CTranscribe llama; do
+    ditto "$bin/$framework.framework" "$app/Contents/Frameworks/$framework.framework"
+done
 cp Resources/Info.plist "$app/Contents/Info.plist"
 cp Resources/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
 licenses="$app/Contents/Resources/Licenses"
 mkdir -p "$licenses/transcribe.cpp"
-cp LICENSE "$licenses/"
+cp LICENSE Resources/llama-LICENSE "$licenses/"
 cp .build/artifacts/*/CTranscribe/TranscribeCpp.xcframework/LICENSE* "$licenses/transcribe.cpp/"
 
 identity=${CUE_SIGN_IDENTITY:-}
@@ -42,7 +44,9 @@ if [ -z "$identity" ]; then
         identity=-
     fi
 fi
-codesign --force --sign "$identity" "$app/Contents/Frameworks/CTranscribe.framework"
+for framework in "$app"/Contents/Frameworks/*.framework; do
+    codesign --force --sign "$identity" "$framework"
+done
 codesign --force --sign "$identity" "$app"
 codesign --verify --deep --strict "$app"
 

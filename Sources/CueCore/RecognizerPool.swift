@@ -8,7 +8,7 @@ actor RecognizerPool {
     static let shared = RecognizerPool { model in
         guard model.installed else { throw CueError.missingModel }
         try Task.checkCancellation()
-        try model.verify(model.url)
+        try model.asset.verify(model.url)
         try Task.checkCancellation()
         return try GGUFRecognizer.load(file: model.url, model: model)
     }

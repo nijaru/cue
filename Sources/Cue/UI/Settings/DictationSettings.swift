@@ -87,11 +87,15 @@ struct DictationSettings: View {
                 }
             }
 
+            CleanupToggle(settings: setup.cleanup)
+                .disabled(setup.dictation.session.phase != .idle)
+
             if setup.status.accessibility {
-                Section("Delivery") {
-                    Toggle("Auto-insert", isOn: $automaticInsertion)
+                Section {
+                    Toggle("Insert at Cursor", isOn: $automaticInsertion)
                         .disabled(setup.dictation.session.phase != .idle)
-                        .help("Insert at the cursor. When off, copy to the clipboard instead.")
+                } footer: {
+                    Text("When off, Cue copies the text to the clipboard instead.")
                 }
             }
 
