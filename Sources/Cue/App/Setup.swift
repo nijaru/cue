@@ -88,6 +88,7 @@ final class Setup: NSObject {
         let workspace = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification] {
             workspace.addObserver(self, selector: #selector(refresh), name: name, object: nil)
+            workspace.addObserver(self, selector: #selector(refreshMicrophones), name: name, object: nil)
         }
         for name in [NSApplication.didBecomeActiveNotification, NSMenu.didBeginTrackingNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: name, object: nil)
