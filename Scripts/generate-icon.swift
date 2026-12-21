@@ -57,10 +57,9 @@ func renderIcon(size: Int) -> CGImage {
     ctx.scaleBy(x: body.width, y: body.height)
 
     // A pipe cross-section with a narrow radial opening.
-    let small = size <= 32
     let center = CGPoint(x: 0.425, y: 0.5)
-    let angle = CGFloat(small ? 51 : 46) * .pi / 180
-    let inner = CGFloat(small ? 62 : 56) * .pi / 180
+    let angle = CGFloat(32) * .pi / 180
+    let inner = CGFloat(36) * .pi / 180
     let outerRadius: CGFloat = 0.323
     let innerRadius: CGFloat = 0.125
     let shell = CGMutablePath()
@@ -71,7 +70,7 @@ func renderIcon(size: Int) -> CGImage {
     let pulse = CGMutablePath()
     // Tighten the pulse around the ring’s centerline.
     let mid = center.x + (innerRadius + outerRadius) / 2
-    let spacing: CGFloat = 0.196
+    let spacing: CGFloat = 0.166
     let beats: [(CGFloat, CGFloat)] = [
         (mid - spacing, 0.21), (mid, 0.49), (mid + spacing, 0.19),
     ]
@@ -87,7 +86,14 @@ func renderIcon(size: Int) -> CGImage {
           from: CGPoint(x: 0.38, y: 0.74), to: CGPoint(x: 0.605, y: 0.095))
     ctx.restoreGState()
 
-    // Paint the pulse last so its peak crosses the rim without cutting into it.
+    // Cast the pulse shadow on the rim before shading the bars.
+    ctx.saveGState()
+    ctx.setShadow(offset: CGSize(width: 0, height: -s * 0.012), blur: s * 0.025,
+                  color: CGColor(gray: 0, alpha: 0.65))
+    ctx.addPath(pulse)
+    ctx.setFillColor(CGColor(srgbRed: 1, green: 0.22, blue: 0.2, alpha: 1))
+    ctx.fillPath()
+    ctx.restoreGState()
     ctx.addPath(pulse)
     ctx.clip()
     shade([CGColor(srgbRed: 1, green: 0.43, blue: 0.31, alpha: 1), CGColor(srgbRed: 1, green: 0.16, blue: 0.19, alpha: 1)],
