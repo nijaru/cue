@@ -12,6 +12,7 @@ struct TextInsertionTests {
         var writes: [String] = []
         var pastes: [String] = []
         var field: String? = "editor"
+        var selection: CFRange?
         var secure = false
         var result = TextInsertion.Write.unsupported
 
@@ -30,11 +31,62 @@ struct TextInsertionTests {
                         #expect(self.version == version)
                         self.pastes.append(self.copies.last ?? "")
                         return .inserted
-                    })
+                    }, selection: self.selection)
                 }
                 return TextInsertion.Focus(editor: editor, secure: self.secure)
             })
         }
+    }
+
+    @Test func consecutivePastesJoinOnlyUninterruptedTakes() {
+        let f = Fixture()
+        let insertion = f.insertion
+        let live = LiveDictation(insertion: insertion)
+        let monitor = ShortcutMonitor(dictation: live, runLoop: nil)
+        func send(_ text: String) {
+            #expect(insertion.insert(text, into: insertion.target()) == nil)
+        }
+        send("One.")
+        send("Two?")
+        send("Three")
+        send(", four.")
+        monitor.receive(.keyDown, code: 36, flags: [], at: 1) // Return
+        send("New prompt")
+        monitor.receive(.leftMouseDown, code: 0, flags: [], at: 2)
+        send("Clicked")
+        f.version += 1
+        send("Copied")
+        f.field = "other"
+        send("Moved")
+        #expect(f.pastes == ["One.", " Two?", " Three", ", four.", "New prompt", "Clicked", "Copied", "Moved"])
+    }
+
+    @Test func directContinuationChecksUTF16CaretAndSelection() {
+        let f = Fixture()
+        f.result = .inserted
+        let insertion = f.insertion
+        func send(_ text: String, at offset: Int, length: Int = 0) {
+            f.selection = CFRange(location: offset, length: length)
+            #expect(insertion.insert(text, into: insertion.target()) == nil)
+        }
+        send("😀", at: 0)
+        send("Next.", at: 2)
+        send("Moved", at: 0)
+        send("Replace", at: 5, length: 2)
+        send("Again", at: 12)
+        #expect(f.writes == ["😀", " Next.", "Moved", "Replace", " Again"])
+    }
+
+    @Test func copyOnlyAndUncertainDeliveryBreakContinuation() {
+        let f = Fixture()
+        let insertion = f.insertion
+        _ = insertion.insert("First", into: insertion.target())
+        #expect(insertion.insert("Manual", into: insertion.target(automatic: false)) == nil)
+        f.result = .uncertain
+        _ = insertion.insert("Check", into: insertion.target())
+        f.result = .unsupported
+        _ = insertion.insert("Next", into: insertion.target())
+        #expect(f.copies == ["First", "Manual", "Check", "Next"])
     }
 
     @Test func directWriteLeavesClipboardAlone() {

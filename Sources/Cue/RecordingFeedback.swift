@@ -24,10 +24,10 @@ struct FeedbackSettings: View {
                     Slider(value: Binding(
                         get: { mode == .mute ? 0 : level },
                         set: {
-                            level = ($0 * 100).rounded() / 100
+                            level = ($0 * 5).rounded() / 5
                             mode = level == 0 ? .mute : .dim
                         }
-                    ), in: 0...0.99)
+                    ), in: 0...1, step: 0.2)
                     .accessibilityLabel("Volume while recording")
                     Text(mode == .mute ? "Mute" : level.formatted(.percent.precision(.fractionLength(0))))
                         .monospacedDigit().foregroundStyle(.secondary).frame(width: 42, alignment: .trailing)
@@ -50,15 +50,13 @@ final class RecordingFeedback {
     enum Mode: String { case unchanged, dim, mute }
     enum Sound: String, CaseIterable {
         case none = "None"
-        case basso = "Basso", blow = "Blow", bottle = "Bottle", frog = "Frog", funk = "Funk"
-        case glass = "Glass", hero = "Hero", morse = "Morse", ping = "Ping", pop = "Pop"
-        case purr = "Purr", sosumi = "Sosumi", submarine = "Submarine", tink = "Tink"
+        case soft = "Soft", wood = "Wood", lift = "Lift"
 
         @MainActor private static var playing: NSSound?
 
         @MainActor func play() {
             Self.playing?.stop()
-            Self.playing = self == .none ? nil : NSSound(named: rawValue)
+            Self.playing = wave.flatMap { NSSound(data: $0) }
             Self.playing?.volume = 0.35
             Self.playing?.play()
         }
@@ -70,11 +68,11 @@ final class RecordingFeedback {
         var startSound = Sound.none
 
         static func saved(_ defaults: UserDefaults = .standard) -> Self {
-            let legacy = defaults.bool(forKey: "recordingSounds")
+            let sound = defaults.string(forKey: "startSound")
             let level = defaults.double(forKey: "recordingDimLevel")
             return Self(mode: Mode(rawValue: defaults.string(forKey: "recordingOutput") ?? "") ?? .unchanged,
-                        level: level > 0 && level < 1 ? level : 0.2,
-                        startSound: defaults.string(forKey: "startSound").flatMap(Sound.init(rawValue:)) ?? (legacy ? .pop : .none))
+                        level: level > 0 && level <= 1 ? level : 0.2,
+                        startSound: sound.flatMap(Sound.init(rawValue:)) ?? (sound != nil || defaults.bool(forKey: "recordingSounds") ? .soft : .none))
         }
     }
 
@@ -129,7 +127,8 @@ final class RecordingFeedback {
         let settings = preferences()
         active = true
         if settings.startSound != .none { play(settings.startSound) }
-        guard settings.mode != .unchanged, let output = open(settings.mode), changes[output.id] == nil,
+        guard settings.mode != .unchanged, settings.mode == .mute || settings.level < 1,
+              let output = open(settings.mode), changes[output.id] == nil,
               let original = output.read(), original > 0, original <= 1 else { return }
 
         let mute = settings.mode == .mute

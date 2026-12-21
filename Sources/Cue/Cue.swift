@@ -42,6 +42,7 @@ struct Cue: App {
                 }
                 .onDisappear { presence.close(.settings) }
         }
+        .windowResizability(.contentSize)
         .onChange(of: presence.placement, initial: true) {
             presence.reopen = { [openSettings] in openSettings() }
         }

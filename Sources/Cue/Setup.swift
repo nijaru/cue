@@ -152,21 +152,36 @@ struct SetupSettings: View {
     let presence: AppPresence
     @AppStorage("automaticInsertion") private var automaticInsertion = true
     @State private var guide = PermissionGuide()
+    @State private var page = Page.dictation
+
+    private enum Page {
+        case dictation, models, general
+
+        var height: CGFloat {
+            switch self {
+            case .dictation: 480
+            case .models: 300
+            case .general: 220
+            }
+        }
+    }
+
     @AppStorage("activation") private var activation = Activation.tap
     @AppStorage("doubleTap") private var doubleTap = true
 
     var body: some View {
-        TabView {
-            dictationSettings
-                .tabItem { Label("Dictation", systemImage: "waveform") }
-            Form {
-                ModelSettings(setup: setup)
-                GeneralSettings(presence: presence)
+        TabView(selection: $page) {
+            Tab("Dictation", systemImage: "waveform", value: Page.dictation) {
+                dictationSettings
             }
-            .formStyle(.grouped)
-            .tabItem { Label("General", systemImage: "gearshape") }
+            Tab("Models", systemImage: "square.stack.3d.up", value: Page.models) {
+                Form { ModelSettings(setup: setup) }.formStyle(.grouped)
+            }
+            Tab("General", systemImage: "gearshape", value: Page.general) {
+                Form { GeneralSettings(presence: presence) }.formStyle(.grouped)
+            }
         }
-        .frame(width: 470, height: 490)
+        .frame(width: 490, height: page.height)
         .onChange(of: setup.status) { guide.refresh(setup.status) }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didActivateApplicationNotification)) { notification in
             guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
@@ -227,9 +242,13 @@ struct SetupSettings: View {
                     }
                 }
                 if setup.status.accessibility {
-                    Toggle("Auto-insert", isOn: $automaticInsertion)
-                        .disabled(setup.dictation.session.phase != .idle)
-                        .help("Insert at the cursor. When off, copy to the clipboard instead.")
+                    Picker("Output", selection: $automaticInsertion) {
+                        Text("Insert at cursor").tag(true)
+                        Text("Copy to clipboard").tag(false)
+                    }
+                    .disabled(setup.dictation.session.phase != .idle)
+                } else {
+                    LabeledContent("Output", value: "Copy to clipboard")
                 }
             }
             if setup.status.microphone {

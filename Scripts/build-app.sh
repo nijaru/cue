@@ -1,7 +1,9 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-swift build --product CueApp
+# SwiftPM can stamp the deployment target as the SDK, enabling legacy UI.
+swift build --product CueApp -Xlinker -platform_version -Xlinker macos \
+    -Xlinker 15.0 -Xlinker "$(xcrun --show-sdk-version)"
 # Leave the running bundle intact if signing is cancelled or times out.
 stage=$(mktemp -d .build/packaging.XXXXXX)
 trap 'rm -rf "$stage"' EXIT

@@ -42,11 +42,17 @@ editor. If direct replacement isn't supported, Cue copies the text and
 tries the editor’s **Edit → Paste** command. It never simulates keystrokes
 or presses Return. Multiline dictation is copy-only.
 
-With automatic insertion off or the editor unavailable, Cue copies the
-result instead. Automatic copying skips detected secure fields and won't
+In **Settings → Dictation → Output**, choose **Insert at cursor** or
+**Copy to clipboard**. The latter never tries to edit the app. Cue also
+copies if the editor is unavailable. Automatic copying skips detected secure fields and won't
 overwrite something you copied during dictation. **Copy Last** and
 **Paste Last** let you recover the last result until it's replaced or Cue
 quits. Paste Last targets the currently focused editor.
+
+Consecutive dictations in the same editor get a separating space when
+needed. Cue checks the caret where available, without reading surrounding
+text. Typing, clicking, switching apps or copying breaks the sequence.
+Copy Last keeps the original text without the added space.
 
 Automatic uses the default input unless it’s Bluetooth, then prefers a
 built-in microphone or another non-Bluetooth input. Select a specific
@@ -58,7 +64,8 @@ In **Settings → Dictation**, turn on **Lower volume** to reduce system
 playback to a percentage of its original volume. Click the muted speaker
 to mute instead. Cue attempts to restore the original device on stop or
 discard without overriding manual edits. **Start sound** previews your selection
-and plays once when the microphone is ready. It defaults to **Off**.
+and plays once when the microphone is ready. Choose Soft, Wood or Lift,
+or leave it **Off** (the default).
 
 Live takes shorter than 150 ms or effectively silent skip inference.
 Cue trims only quiet edges, keeping 200 ms of context and internal pauses.
@@ -108,7 +115,7 @@ The script doesn't create certificates or change trust settings.
 
 ## Speech models
 
-**Settings → General** and the CLI share the selected recognizer and its installed files.
+**Settings → Models** and the CLI share the selected recognizer and its installed files.
 Nano q8 (454 MB) is the default. Parakeet Ultra (632 MB) is an optional
 alternative. **Download** installs a model; **Use** loads it before changing
 the selection. The app preloads the installed selection at launch, warms it

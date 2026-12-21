@@ -42,12 +42,17 @@ final class LiveDictation {
 
     func clearMessage() { message = nil }
 
+    func interruptInsertion() { insertion.interrupt() }
+
     func pasteLast() {
         guard session.phase == .idle, let last else { return }
+        insertion.interrupt()
         message = insertion.insert(last, into: insertion.target())
+        insertion.interrupt()
     }
 
     func reset(shortcut: Shortcut) {
+        insertion.interrupt()
         session.reset(shortcut: shortcut)
         discard()
     }

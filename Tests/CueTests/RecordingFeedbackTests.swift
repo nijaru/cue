@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Testing
 @testable import Cue
 
@@ -42,16 +42,16 @@ struct RecordingFeedbackTests {
         feedback.start()
         feedback.stop()
         #expect(f.sounds.isEmpty)
-        f.settings.startSound = .glass
+        f.settings.startSound = .soft
         feedback.start()
         feedback.start()
         feedback.stop()
         feedback.stop()
-        #expect(f.sounds == [.glass])
-        f.settings.startSound = .ping
+        #expect(f.sounds == [.soft])
+        f.settings.startSound = .lift
         feedback.start()
         feedback.stop()
-        #expect(f.sounds == [.glass, .ping])
+        #expect(f.sounds == [.soft, .lift])
         #expect(f.opened.isEmpty)
     }
 
@@ -61,11 +61,36 @@ struct RecordingFeedbackTests {
         defer { defaults.removePersistentDomain(forName: suite) }
         #expect(RecordingFeedback.Preferences.saved(defaults).startSound == .none)
         defaults.set(true, forKey: "recordingSounds")
-        #expect(RecordingFeedback.Preferences.saved(defaults).startSound == .pop)
+        #expect(RecordingFeedback.Preferences.saved(defaults).startSound == .soft)
         defaults.set("None", forKey: "startSound")
         #expect(RecordingFeedback.Preferences.saved(defaults).startSound == .none)
         defaults.set("Purr", forKey: "startSound")
-        #expect(RecordingFeedback.Preferences.saved(defaults).startSound == .purr)
+        #expect(RecordingFeedback.Preferences.saved(defaults).startSound == .soft)
+        defaults.set("Wood", forKey: "startSound")
+        #expect(RecordingFeedback.Preferences.saved(defaults).startSound == .wood)
+    }
+
+    @Test func shortReadyNotesDecodeWithoutPlayback() throws {
+        #expect(RecordingFeedback.Sound.none.wave == nil)
+        for sound in RecordingFeedback.Sound.allCases.dropFirst() {
+            let data = try #require(sound.wave)
+            let decoded = try #require(NSSound(data: data))
+            #expect(abs(decoded.duration - 0.09) < 0.001)
+            let samples = data.dropFirst(44).withUnsafeBytes { Array($0.bindMemory(to: Int16.self)) }
+            #expect(samples.first == 0 && samples.last == 0)
+            let peak = samples.map { abs(Int($0)) }.max() ?? 0
+            #expect(peak > 5000 && peak < 20000)
+        }
+    }
+
+    @Test func fullVolumeLeavesDeviceAlone() {
+        let f = Fixture()
+        f.settings.mode = .dim
+        f.settings.level = 1
+        let feedback = f.make()
+        feedback.start()
+        feedback.stop()
+        #expect(f.opened.isEmpty)
     }
 
     @Test func relativeRampRestoresOriginalDeviceAtStop() async {

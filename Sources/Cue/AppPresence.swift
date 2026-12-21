@@ -62,7 +62,7 @@ struct GeneralSettings: View {
     @State private var failure: String?
 
     var body: some View {
-        Section("General") {
+        Section {
             Toggle("Show in menu bar", isOn: $presence.placement.inMenuBar)
             Toggle("Always show in Dock", isOn: $presence.placement.alwaysInDock)
             Toggle("Launch at login", isOn: Binding(

@@ -2,9 +2,9 @@ import AppKit
 import ApplicationServices
 import Carbon.HIToolbox
 
-/// Capture only editor identity and a clipboard generation, never either one's text.
+/// Track editor identity, selection offsets and clipboard generation, never surrounding text.
 @MainActor
-struct TextInsertion {
+final class TextInsertion {
     enum Write { case inserted, unsupported, rejected, uncertain }
 
     struct Editor {
@@ -12,6 +12,7 @@ struct TextInsertion {
         let identity: AnyHashable
         let replaceSelection: @MainActor (String) -> Write
         var paste: (@MainActor (Int) -> Write)?
+        var selection: CFRange? = nil
     }
 
     struct Focus {
@@ -20,6 +21,7 @@ struct TextInsertion {
     }
 
     struct Target {
+        let automatic: Bool
         let editor: Editor?
         let generation: Int?
     }
@@ -36,6 +38,17 @@ struct TextInsertion {
             return token
         })
     }
+
+    private struct Continuation {
+        let pid: pid_t
+        let identity: AnyHashable
+        let caret: Int?
+        let generation: Int?
+        let expires: ContinuousClock.Instant
+    }
+
+    private var previous: Continuation?
+    func interrupt() { previous = nil }
 
     private let inspect: @MainActor () -> Focus
     private let clipboard: Clipboard?
@@ -54,35 +67,59 @@ struct TextInsertion {
 
     func target(automatic: Bool = true) -> Target {
         let focus = inspect()
-        return Target(editor: automatic && !focus.secure ? focus.editor : nil,
+        return Target(automatic: automatic, editor: automatic && !focus.secure ? focus.editor : nil,
                       generation: focus.secure ? nil : clipboard?.generation())
     }
 
     func insert(_ text: String, into target: Target) -> String? {
+        let prior = previous
+        interrupt()
         let current = inspect()
         let manual = "Not inserted. Choose Copy Last in Cue."
         guard !current.secure else { return manual }
+        var output = text
+        func remember(_ generation: Int?) {
+            guard let editor = current.editor, let last = text.last,
+                  !last.isWhitespace, !"([{“‘/".contains(last) else { return }
+            previous = Continuation(pid: editor.pid, identity: editor.identity,
+                caret: editor.selection.map { $0.location + output.utf16.count },
+                generation: generation, expires: .now + .seconds(90))
+        }
         var write = Write.unsupported
         var paste: (@MainActor (Int) -> Write)?
         // An editor can embed a terminal. Never submit control input to either.
         if Self.safeForTerminal(text), let original = target.editor, let editor = current.editor,
            original.pid == editor.pid, original.identity == editor.identity {
-            write = editor.replaceSelection(text)
-            if write == .inserted { return nil }
+            if let prior, prior.pid == editor.pid, prior.identity == editor.identity,
+               prior.generation == target.generation, prior.generation == clipboard?.generation(),
+               prior.caret == editor.selection?.location, (editor.selection?.length ?? 0) == 0,
+               prior.expires > .now, let first = text.first, !first.isWhitespace,
+               !".,!?;:%)]}…’、。！？".contains(first) {
+                output = " " + text
+            }
+            write = editor.replaceSelection(output)
+            if write == .inserted {
+                remember(target.generation)
+                return nil
+            }
             paste = editor.paste
         }
 
         // Leave a usable copy on failure. Never overwrite a newer user copy or
         // retry a write that may already have landed (including an AX timeout).
+        let payload = write == .unsupported && paste != nil ? output : text
         guard let generation = target.generation, let clipboard,
-              clipboard.generation() == generation, let copied = clipboard.copy(text, generation) else {
+              clipboard.generation() == generation, let copied = clipboard.copy(payload, generation) else {
             return write == .uncertain ? "Check the editor before pasting again." : manual
         }
+        guard target.automatic else { return nil }
         if write == .unsupported, let paste, clipboard.generation() == copied {
             write = paste(copied)
         }
         switch write {
-        case .inserted: return nil
+        case .inserted:
+            remember(copied)
+            return nil
         case .unsupported, .rejected: return "Copied to clipboard."
         case .uncertain: return "Copied. Check the editor before pasting again."
         }
@@ -152,7 +189,16 @@ struct TextInsertion {
                   stillFocused(), NSPasteboard.general.changeCount == generation
             else { return .unsupported }
             return AXUIElementPerformAction(item, kAXPressAction as CFString) == .success ? .inserted : .uncertain
-        }))
+        }, selection: terminal ? nil : selection(in: element)))
+    }
+
+    private static func selection(in element: AXUIElement) -> CFRange? {
+        guard let value = attribute(element, kAXSelectedTextRangeAttribute),
+              CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
+        var range = CFRange()
+        guard AXValueGetValue(value as! AXValue, .cfRange, &range),
+              range.location >= 0, range.location < Int.max / 2 else { return nil }
+        return range
     }
 
     private static func attribute(_ element: AXUIElement, _ key: String) -> CFTypeRef? {

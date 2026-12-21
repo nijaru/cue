@@ -26,10 +26,14 @@ final class ShortcutMonitor: NSObject {
         self.isDown = isDown
         super.init()
         let center = NSWorkspace.shared.notificationCenter
+        center.addObserver(self, selector: #selector(interruptInsertion),
+                           name: NSWorkspace.didActivateApplicationNotification, object: nil)
         for name in [NSWorkspace.willSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
             center.addObserver(self, selector: #selector(reset), name: name, object: nil)
         }
     }
+
+    @objc private func interruptInsertion() { dictation.interruptInsertion() }
 
     @objc func reset() {
         binding = ShortcutBinding.saved ?? .standard
@@ -86,6 +90,9 @@ final class ShortcutMonitor: NSObject {
     func receive(_ type: CGEventType, code: Int, flags: CGEventFlags, at time: Double) {
         guard let input = binding.input(type: type, code: code, flags: flags,
                                         pressed: dictation.session.expectsDown) else { return }
+        if (type == .keyDown && input != .down) || (input == .pointer && type != .scrollWheel) {
+            interruptInsertion()
+        }
         send(input, at: time)
     }
 
