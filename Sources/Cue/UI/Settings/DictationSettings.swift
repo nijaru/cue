@@ -99,7 +99,7 @@ struct DictationSettings: View {
                     Toggle("Insert at Cursor", isOn: $automaticInsertion)
                         .disabled(setup.dictation.session.phase != .idle)
                 } footer: {
-                    Text("When off, Cue copies the text to the clipboard instead.")
+                    Text("Turn this off to copy dictation to the clipboard instead.")
                 }
             }
 
