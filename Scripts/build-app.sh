@@ -22,5 +22,13 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 </dict>
 </plist>
 PLIST
-codesign --force --sign "${CUE_SIGN_IDENTITY:--}" "$app"
+identity=${CUE_SIGN_IDENTITY:-}
+if [ -z "$identity" ]; then
+    if security find-identity -p codesigning | grep -Fq '"Cue Local Development"'; then
+        identity='Cue Local Development'
+    else
+        identity=-
+    fi
+fi
+codesign --force --sign "$identity" "$app"
 codesign --verify --strict "$app"

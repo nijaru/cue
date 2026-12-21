@@ -5,6 +5,7 @@ import Foundation
 @Observable
 final class LiveDictation {
     let session = DictationSession()
+    var automaticInsertion = true
     private(set) var last: String?
     private(set) var message: String?
     private(set) var startedAt: Date?
@@ -56,7 +57,7 @@ final class LiveDictation {
                 self?.startedAt = Date()
             }
             self.take = take
-            let target = insertion.focused()
+            let target = automaticInsertion ? insertion.focused() : nil
             work = Task { await run(take, id: id, target: target) }
         case .processing:
             // A quick release must not open a microphone after the gesture ends.
@@ -91,7 +92,7 @@ final class LiveDictation {
                     message = "No speech detected."
                 } else {
                     last = text
-                    message = insertion.insert(text, into: target)
+                    if automaticInsertion { message = insertion.insert(text, into: target) }
                 }
                 work = nil
             }

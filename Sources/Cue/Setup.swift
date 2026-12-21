@@ -12,16 +12,13 @@ struct SetupStatus: Equatable {
     var shortcutEnabled = true
 
     var canRecord: Bool { microphone && modelInstalled }
-    var needsSetup: Bool { !canRecord || !accessibility || (shortcutEnabled && !shortcutActive) }
+    var shouldTryShortcut: Bool { shortcutEnabled && canRecord && (accessibility || inputMonitoring) }
+    var needsInputMonitoring: Bool { shortcutEnabled && canRecord && !shortcutActive && !inputMonitoring }
 }
 
 @MainActor
 final class Setup: NSObject, ObservableObject {
-    let dictation = LiveDictation(insertion: TextInsertion(focused: TextInsertion.systemFocus), recognize: { samples in
-        let preference = UserDefaults.standard.string(forKey: "transcriptMode")
-        let mode = preference.flatMap(TranscriptMode.init(rawValue:)) ?? .clean
-        return try await Transcription.transcribe(samples: samples, mode: mode)
-    })
+    let dictation = LiveDictation(insertion: TextInsertion(focused: TextInsertion.systemFocus))
     private let panel = DictationPanel()
     private(set) lazy var monitor = ShortcutMonitor(dictation: dictation)
     @Published private(set) var status = SetupStatus()
@@ -36,16 +33,20 @@ final class Setup: NSObject, ObservableObject {
     }
 
     @objc func refresh() {
-        let input = CGPreflightListenEventAccess()
-        let enabled = UserDefaults.standard.object(forKey: "shortcutEnabled") as? Bool ?? true
-        let microphone = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
-        let installed = (try? Transcription.requireModel()) != nil
-        if dictation.session.phase == .idle || !enabled || !input {
-            monitor.setEnabled(enabled && input && microphone && installed)
+        var next = SetupStatus(
+            microphone: AVCaptureDevice.authorizationStatus(for: .audio) == .authorized,
+            accessibility: AXIsProcessTrusted(),
+            inputMonitoring: CGPreflightListenEventAccess(),
+            modelInstalled: (try? Transcription.requireModel()) != nil,
+            shortcutEnabled: UserDefaults.standard.object(forKey: "shortcutEnabled") as? Bool ?? true
+        )
+        // Accessibility can authorize the listen-only tap without a separate grant.
+        if dictation.session.phase == .idle || !next.shortcutEnabled || !(next.accessibility || next.inputMonitoring) {
+            monitor.setEnabled(next.shouldTryShortcut)
         }
-        let next = SetupStatus(microphone: microphone, accessibility: AXIsProcessTrusted(),
-                               inputMonitoring: input, shortcutActive: monitor.enabled,
-                               modelInstalled: installed, shortcutEnabled: enabled)
+        next.shortcutActive = monitor.enabled
+        dictation.automaticInsertion = next.accessibility
+            && (UserDefaults.standard.object(forKey: "automaticInsertion") as? Bool ?? true)
         if next != status { status = next }
     }
 }
@@ -78,7 +79,8 @@ private struct MicrophonePicker: View {
 struct SetupSettings: View {
     @ObservedObject var setup: Setup
     @AppStorage("shortcutEnabled") private var shortcutEnabled = true
-    @AppStorage("transcriptMode") private var mode = TranscriptMode.clean
+    @AppStorage("automaticInsertion") private var automaticInsertion = true
+    @State private var requestedAccessibility = false
     @AppStorage("activation") private var activation = Activation.tap
     @AppStorage("doubleTap") private var doubleTap = true
     @State private var downloading = false
@@ -86,34 +88,14 @@ struct SetupSettings: View {
 
     var body: some View {
         Form {
-            Section("Permissions") {
-                permission("Microphone", granted: setup.status.microphone) {
-                    if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
-                        guard Bundle.main.object(forInfoDictionaryKey: "NSMicrophoneUsageDescription") != nil else { return }
-                        Task {
-                            _ = await AVCaptureDevice.requestAccess(for: .audio)
-                            setup.refresh()
-                        }
-                    } else {
-                        openPrivacy("Microphone")
-                    }
-                }
-                permission("Accessibility", granted: setup.status.accessibility) {
-                    let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-                    _ = AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary)
-                }
-                if shortcutEnabled {
-                    permission("Input Monitoring", granted: setup.status.inputMonitoring) {
-                        if !CGRequestListenEventAccess() { openPrivacy("ListenEvent") }
-                        setup.refresh()
-                    }
-                    if setup.status.canRecord && setup.status.inputMonitoring && !setup.status.shortcutActive {
-                        Text("Reopen Cue to activate the shortcut.").foregroundStyle(.secondary)
-                    }
-                }
-            }
             Section("Dictation") {
-                if setup.status.microphone { MicrophonePicker() }
+                if setup.status.microphone {
+                    MicrophonePicker()
+                } else {
+                    LabeledContent("Microphone") {
+                        Button("Allow…") { requestMicrophone() }
+                    }
+                }
                 LabeledContent {
                     if setup.status.modelInstalled {
                         Text("\(Nano.downloadBytes / 1_000_000) MB").foregroundStyle(.secondary)
@@ -126,16 +108,26 @@ struct SetupSettings: View {
                     Text("Cohere Transcribe 2 Nano")
                     Text("English · On device")
                 }
-                Picker("Transcription", selection: $mode) {
-                    Text("Clean").tag(TranscriptMode.clean)
-                    Text("Verbatim").tag(TranscriptMode.verbatim)
-                }
-                .pickerStyle(.segmented)
                 if let downloadError { Text(downloadError).foregroundStyle(.secondary) }
+                if setup.status.accessibility {
+                    Toggle("Insert text automatically", isOn: $automaticInsertion)
+                } else {
+                    LabeledContent("Automatic insertion") {
+                        Button("Allow Accessibility…") { requestAccessibility() }
+                    }
+                }
             }
             Section("Shortcut") {
                 Toggle("Right ⌘", isOn: $shortcutEnabled)
                 if shortcutEnabled {
+                    if setup.status.needsInputMonitoring {
+                        Button("Allow Input Monitoring…") {
+                            if !CGRequestListenEventAccess() { openPrivacy("ListenEvent") }
+                            setup.refresh()
+                        }
+                    } else if setup.status.shouldTryShortcut && !setup.status.shortcutActive {
+                        Text("Reopen Cue to activate the shortcut.").foregroundStyle(.secondary)
+                    }
                     Picker("Activation", selection: $activation) {
                         ForEach(Activation.allCases, id: \.self) { mode in
                             Text(mode.rawValue).tag(mode)
@@ -145,9 +137,16 @@ struct SetupSettings: View {
                     if activation.allowsTap { Toggle("Double-tap", isOn: $doubleTap) }
                 }
             }
+            if setup.status.needsInputMonitoring || (requestedAccessibility && !setup.status.accessibility) {
+                Button("Show Cue in Finder") {
+                    NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+                }
+                .help("Drag this copy of Cue into the permission list in System Settings.")
+            }
         }
         .formStyle(.grouped)
-        .frame(width: 440, height: 540)
+        .frame(width: 440, height: 480)
+        .onChange(of: automaticInsertion) { setup.refresh() }
         .onChange(of: shortcutEnabled) { setup.refresh() }
         .onChange(of: activation) { setup.monitor.reset() }
         .onChange(of: doubleTap) { setup.monitor.reset() }
@@ -160,14 +159,27 @@ struct SetupSettings: View {
         }
     }
 
-    private var checkmark: some View {
-        Image(systemName: "checkmark").foregroundStyle(.green).accessibilityLabel("Ready")
+    private func requestMicrophone() {
+        if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
+            guard Bundle.main.object(forInfoDictionaryKey: "NSMicrophoneUsageDescription") != nil else { return }
+            Task {
+                _ = await AVCaptureDevice.requestAccess(for: .audio)
+                setup.refresh()
+            }
+        } else {
+            openPrivacy("Microphone")
+        }
     }
 
-    private func permission(_ name: String, granted: Bool, request: @escaping () -> Void) -> some View {
-        LabeledContent(name) {
-            if granted { checkmark } else { Button("Allow…", action: request) }
+    private func requestAccessibility() {
+        if requestedAccessibility {
+            openPrivacy("Accessibility")
+        } else {
+            requestedAccessibility = true
+            let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+            _ = AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary)
         }
+        setup.refresh()
     }
 
     private func openPrivacy(_ pane: String) {

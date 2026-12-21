@@ -17,10 +17,6 @@ public enum CueError: LocalizedError, Equatable {
     }
 }
 
-public enum TranscriptMode: String, Sendable {
-    case clean, verbatim
-}
-
 public enum Transcription {
     static func decode(_ file: URL) throws -> [Float] {
         guard (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
@@ -36,23 +32,23 @@ public enum Transcription {
         return samples
     }
 
-    public static func transcribe(file: URL, mode: TranscriptMode = .clean) async throws -> String {
+    public static func transcribe(file: URL) async throws -> String {
         try requireModel()
-        return try await recognize(decode(file), mode: mode)
+        return try await recognize(decode(file))
     }
 
     /// Input is mono, 16 kHz floating-point PCM, just like decoded files.
-    public static func transcribe(samples: [Float], mode: TranscriptMode = .clean) async throws -> String {
+    public static func transcribe(samples: [Float]) async throws -> String {
         try requireModel()
         guard !samples.isEmpty else { throw CueError.invalidAudio }
-        return try await recognize(samples, mode: mode)
+        return try await recognize(samples)
     }
 
     public static func requireModel() throws {
         guard Nano.installed(at: Nano.directory) else { throw CueError.missingModel }
     }
 
-    private static func recognize(_ samples: [Float], mode: TranscriptMode) async throws -> String {
+    private static func recognize(_ samples: [Float]) async throws -> String {
         try Task.checkCancellation()
         let dir = Nano.directory
         let models = try await CoherePipeline.loadModels(
@@ -60,8 +56,7 @@ public enum Transcription {
             decoderVariant: .v5Int8, wordTimestamps: false)
         try Task.checkCancellation()
         let result = try await CoherePipeline().transcribeLong(
-            audio: samples, models: models, language: .english,
-            transcriptMode: mode == .clean ? .clean : .verbatim,
+            audio: samples, models: models, language: .english, transcriptMode: .clean,
             // Overlap matching can collapse repeated instructions across a boundary.
             chunking: .pauseAligned(), skipSilentWindows: true)
         try Task.checkCancellation()

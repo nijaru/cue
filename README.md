@@ -27,9 +27,10 @@ It doesn't open the microphone, monitor input, or interact with other apps.
 
 ## Live dictation
 
-Open **Finish Setup…** from the menu bar to allow microphone access
-and install Nano if needed. Allow Accessibility for automatic insertion.
-You can still dictate and use Copy Last without it.
+Open **Set Up Dictation…** from the menu bar to allow microphone access
+and install Nano if needed. Those are the only requirements for
+**Start Dictation** and **Copy Last**. Allow Accessibility in Settings
+for automatic insertion and Paste Last.
 
 Choose **Start Dictation**. Wait for the floating level meter before speaking.
 Choose **Stop Dictation** and wait for processing to finish.
@@ -50,12 +51,20 @@ turns off on stop or discard, including during transcription.
 
 ## Manual shortcut check
 
-Allow Input Monitoring in Settings. Once authorized and ready to record,
-Cue activates the shortcut on launch. Turn off **Right ⌘** in Settings
-for menu-only dictation. Reopen Cue if macOS requires a restart. The
-listen-only event tap doesn't store keystrokes or suppress input. Builds are
-ad hoc signed by default; set `CUE_SIGN_IDENTITY` to an Apple Development
-identity for repeat builds. Permissions may reset when ad hoc builds change.
+Cue tries the shortcut with Accessibility access first. Grant Input
+Monitoring only if Cue asks. If Cue is missing from a permission list,
+use **Show Cue in Finder** and drag the selected app into that list.
+An old grant can appear enabled after rebuilding. Remove the stale entry,
+add the current copy and reopen Cue if necessary.
+
+Once authorized and ready to record, Cue activates the shortcut on launch.
+Turn off **Right ⌘** in Settings for menu-only dictation. The
+listen-only event tap doesn't store keystrokes or suppress input.
+
+The build script uses `CUE_SIGN_IDENTITY` if set, otherwise a local
+code-signing identity named `Cue Local Development` if available. It falls
+back to ad hoc signing, which can reset permissions when the build changes.
+The script doesn't create certificates or change trust settings.
 
 - Open Settings from the menu. Check that Cue has no Dock icon.
 - Focus TextEdit. Double-tap right Command. The waveform should become a
@@ -97,6 +106,5 @@ requires the app, microphone, or Input Monitoring. Text goes to stdout;
 diagnostics go to stderr. Failures exit nonzero.
 
 CueCore decodes up to one hour of audio into memory and uses FluidAudio's
-multi-window Core ML recognizer in English. The CLI and app default to
-Clean. Choose Verbatim in Settings to keep fillers and repetitions in
-app transcripts. Both modes use Nano, not a separate cleanup model.
+multi-window Core ML recognizer in English. The CLI and app use Nano’s
+clean decode without a separate cleanup model.

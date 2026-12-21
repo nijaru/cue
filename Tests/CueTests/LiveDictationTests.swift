@@ -26,7 +26,8 @@ struct LiveDictationTests {
         #expect(Microphone.automaticInput([bluetooth, le], preferred: 0) == nil)
     }
 
-    @Test func menuAndShortcutShareCapture() async throws {
+    @Test(arguments: [true, false])
+    func menuAndShortcutShareCapture(automaticInsertion: Bool) async throws {
         let started = AsyncStream<Void>.makeStream()
         var edits: [String] = []
         let insertion = TextInsertion {
@@ -41,6 +42,7 @@ struct LiveDictationTests {
             #expect(samples == [0.5])
             return " hello "
         })
+        live.automaticInsertion = automaticInsertion
         live.send(.toggle)
         var events = started.stream.makeAsyncIterator()
         _ = await events.next()
@@ -60,7 +62,7 @@ struct LiveDictationTests {
         #expect(recording.isCancelled)
         #expect(live.last == "hello")
         #expect(live.message == nil)
-        #expect(edits == ["hello"])
+        #expect(edits == (automaticInsertion ? ["hello"] : []))
     }
 
     @Test func cancelWhileRecognizingSuppressesResult() async throws {

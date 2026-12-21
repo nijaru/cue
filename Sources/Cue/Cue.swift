@@ -40,11 +40,10 @@ private struct CueMenu: View {
         let dictation = setup.dictation
         switch dictation.session.phase {
         case .idle:
-            if setup.status.needsSetup {
-                Button("Finish Setup…", systemImage: "exclamationmark.triangle") { showSettings() }
-            }
             if setup.status.canRecord {
                 Button("Start Dictation") { dictation.send(.toggle) }
+            } else {
+                Button("Set Up Dictation…") { showSettings() }
             }
             if let message = dictation.message { Text(message) }
         case .recording:

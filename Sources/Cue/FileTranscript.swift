@@ -29,7 +29,6 @@ struct FileTranscriptionButton: View {
 struct FileTranscript: View {
     let file: URL
     @Environment(\.dismissWindow) private var dismissWindow
-    @AppStorage("transcriptMode") private var mode = TranscriptMode.clean
     @State private var phase = Phase.transcribing
     @State private var copyFailed = false
 
@@ -88,7 +87,7 @@ struct FileTranscript: View {
             ProgressView("Transcribing…")
                 .task {
                     await run {
-                        let text = try await Transcription.transcribe(file: file, mode: mode)
+                        let text = try await Transcription.transcribe(file: file)
                         return .result(text.trimmingCharacters(in: .whitespacesAndNewlines))
                     }
                 }
