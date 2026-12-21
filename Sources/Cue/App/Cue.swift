@@ -43,7 +43,7 @@ struct Cue: App {
             SettingsView(setup: setup, presence: presence)
                 .onAppear {
                     presence.show(.settings)
-                    NSApp.activate()
+                    Task { @MainActor in NSApp.activate() }
                 }
                 .onDisappear { presence.close(.settings) }
         }
@@ -147,7 +147,7 @@ private struct CueMenu: View {
                     NSApp.activate()
                 }
             }
-            if setup.status.microphone {
+            if setup.status.microphone && (setup.microphones.count > 1 || !microphoneUID.isEmpty) {
                 let devices = setup.microphones
                 Menu("Microphone: \(activeMicrophoneName)") {
                     Button {

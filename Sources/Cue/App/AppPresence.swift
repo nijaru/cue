@@ -39,18 +39,24 @@ final class AppPresence: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        if windows.isEmpty { reopen?() }
+        if windows.isEmpty {
+            Task { @MainActor [weak self] in self?.reopen?() }
+        }
         return true
     }
 
     func show(_ window: Window) {
         windows.insert(window)
-        updateDock()
+        scheduleDockUpdate()
     }
 
     func close(_ window: Window) {
         windows.remove(window)
-        updateDock()
+        scheduleDockUpdate()
+    }
+
+    private func scheduleDockUpdate() {
+        Task { @MainActor [weak self] in self?.updateDock() }
     }
 
     private func updateDock() {

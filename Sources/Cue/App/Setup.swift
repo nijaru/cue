@@ -72,6 +72,7 @@ final class Setup: NSObject {
         NotificationCenter.default.addObserver(self, selector: #selector(terminate),
             name: NSApplication.willTerminateNotification, object: nil)
         observeDictation()
+        refreshMicrophones()
         refresh()
         let workspace = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification] {
@@ -86,7 +87,10 @@ final class Setup: NSObject {
     }
 
     @objc private func refreshMicrophones() {
-        microphones = Microphone.devices()
+        let next = Microphone.devices()
+        if next.map(\.uniqueID) != microphones.map(\.uniqueID) {
+            microphones = next
+        }
     }
 
     @objc private func terminate() {
@@ -131,13 +135,10 @@ final class Setup: NSObject {
     }
 
     func pollPermissions() {
-        let available = SpeechModel.available
-        if available != models { models = available }
         if status.microphone != (AVCaptureDevice.authorizationStatus(for: .audio) == .authorized)
             || status.accessibility != AXIsProcessTrusted()
             || status.inputMonitoring != CGPreflightListenEventAccess()
-            || status.shortcutActive != monitor.enabled
-            || status.model != SpeechModel.selected || status.modelInstalled != status.model.installed {
+            || status.shortcutActive != monitor.enabled {
             refresh()
         }
     }
@@ -145,7 +146,6 @@ final class Setup: NSObject {
     @objc func refresh() {
         let available = SpeechModel.available
         if available != models { models = available }
-        microphones = Microphone.devices()
         let model = SpeechModel.selected
         var next = SetupStatus(
             microphone: AVCaptureDevice.authorizationStatus(for: .audio) == .authorized,

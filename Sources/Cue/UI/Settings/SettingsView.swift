@@ -48,7 +48,8 @@ struct SettingsView: View {
         }
         .onDisappear { guide.dismiss() }
         // System Settings grants access asynchronously, often while Cue is inactive.
-        .task {
+        .task(id: setup.status.needsPermissions || (setup.status.shouldTryShortcut && !setup.status.shortcutActive)) {
+            guard setup.status.needsPermissions || (setup.status.shouldTryShortcut && !setup.status.shortcutActive) else { return }
             while !Task.isCancelled {
                 setup.pollPermissions()
                 try? await Task.sleep(for: .seconds(1))
