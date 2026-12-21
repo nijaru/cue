@@ -44,139 +44,32 @@ func renderIcon(size: Int) -> CGImage {
     ctx.addPath(squircle)
     ctx.clip()
 
-    // Studio obsidian vertical gradient.
-    let bgColors = [
-        CGColor(srgbRed: 0.145, green: 0.155, blue: 0.185, alpha: 1.0),
-        CGColor(srgbRed: 0.075, green: 0.080, blue: 0.100, alpha: 1.0),
-        CGColor(srgbRed: 0.048, green: 0.052, blue: 0.068, alpha: 1.0),
-    ] as CFArray
-    let bgGradient = CGGradient(colorsSpace: colorSpace, colors: bgColors, locations: [0.0, 0.55, 1.0])!
-    ctx.drawLinearGradient(
-        bgGradient,
-        start: CGPoint(x: body.midX, y: body.maxY),
-        end: CGPoint(x: body.midX, y: body.minY),
-        options: []
-    )
+    ctx.translateBy(x: inset, y: inset)
+    ctx.scaleBy(x: body.width, y: body.height)
+    let background = CGGradient(colorsSpace: colorSpace, colors: [
+        CGColor(srgbRed: 0.28, green: 0.29, blue: 0.52, alpha: 1),
+        CGColor(srgbRed: 0.105, green: 0.105, blue: 0.22, alpha: 1),
+        CGColor(srgbRed: 0.042, green: 0.04, blue: 0.105, alpha: 1),
+    ] as CFArray, locations: [0, 0.55, 1])!
+    ctx.drawLinearGradient(background, start: CGPoint(x: 0.24, y: 1), end: CGPoint(x: 0.7, y: 0),
+                           options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
 
-    // Soft studio top radial sheen.
-    let sheenColors = [
-        CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.09),
-        CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.0),
-    ] as CFArray
-    let sheenGradient = CGGradient(colorsSpace: colorSpace, colors: sheenColors, locations: [0.0, 1.0])!
-    ctx.drawRadialGradient(
-        sheenGradient,
-        startCenter: CGPoint(x: body.midX, y: body.maxY - body.height * 0.08),
-        startRadius: 0,
-        endCenter: CGPoint(x: body.midX, y: body.maxY - body.height * 0.12),
-        endRadius: body.width * 0.65,
-        options: []
-    )
-
-    // Subtle warm glow behind the cue dot.
-    let dotCenter = CGPoint(x: body.midX + body.width * 0.235, y: body.midY + body.height * 0.215)
-    let glowColors = [
-        CGColor(srgbRed: 1.0, green: 0.27, blue: 0.23, alpha: 0.22),
-        CGColor(srgbRed: 1.0, green: 0.27, blue: 0.23, alpha: 0.0),
-    ] as CFArray
-    let glowGradient = CGGradient(colorsSpace: colorSpace, colors: glowColors, locations: [0.0, 1.0])!
-    ctx.drawRadialGradient(
-        glowGradient,
-        startCenter: dotCenter,
-        startRadius: 0,
-        endCenter: dotCenter,
-        endRadius: body.width * 0.26,
-        options: []
-    )
-
-    // Precision 5-bar symmetric audio waveform.
-    let heights: [CGFloat] = [0.22, 0.44, 0.64, 0.44, 0.22]
-    let barWidth = body.width * 0.074
-    let barGap = body.width * 0.056
-    let totalWidth = CGFloat(heights.count) * barWidth + CGFloat(heights.count - 1) * barGap
-    let startX = body.midX - totalWidth / 2
-    let barColors = [
-        CGColor(srgbRed: 1.0, green: 1.0, blue: 1.0, alpha: 0.98),
-        CGColor(srgbRed: 0.82, green: 0.85, blue: 0.91, alpha: 0.92),
-    ] as CFArray
-    let barGradient = CGGradient(colorsSpace: colorSpace, colors: barColors, locations: [0.0, 1.0])!
-
-    for (index, ratio) in heights.enumerated() {
-        let barHeight = body.height * ratio
-        let x = startX + CGFloat(index) * (barWidth + barGap)
-        let y = body.midY - barHeight / 2
-        let rect = CGRect(x: x, y: y, width: barWidth, height: barHeight)
-        let pill = CGPath(roundedRect: rect, cornerWidth: barWidth / 2, cornerHeight: barWidth / 2, transform: nil)
-
-        ctx.saveGState()
-        ctx.setShadow(
-            offset: CGSize(width: 0, height: -s * 0.008),
-            blur: s * 0.02,
-            color: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.45)
-        )
-        ctx.addPath(pill)
-        ctx.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
-        ctx.fillPath()
-        ctx.restoreGState()
-
-        ctx.saveGState()
-        ctx.addPath(pill)
-        ctx.clip()
-        ctx.drawLinearGradient(
-            barGradient,
-            start: CGPoint(x: rect.midX, y: rect.maxY),
-            end: CGPoint(x: rect.midX, y: rect.minY),
-            options: []
-        )
-        ctx.restoreGState()
-    }
-
-    // Restrained studio cue/record indicator dot (vermilion).
-    let dotRadius = body.width * 0.056
-    let dotRect = CGRect(
-        x: dotCenter.x - dotRadius,
-        y: dotCenter.y - dotRadius,
-        width: dotRadius * 2,
-        height: dotRadius * 2
-    )
-    let dotPath = CGPath(ellipseIn: dotRect, transform: nil)
-    ctx.saveGState()
-    ctx.setShadow(
-        offset: CGSize(width: 0, height: -s * 0.004),
-        blur: s * 0.015,
-        color: CGColor(srgbRed: 1.0, green: 0.25, blue: 0.20, alpha: 0.5)
-    )
-    ctx.addPath(dotPath)
-    ctx.setFillColor(CGColor(srgbRed: 1.0, green: 0.27, blue: 0.23, alpha: 1.0))
-    ctx.fillPath()
-    ctx.restoreGState()
-
-    ctx.saveGState()
-    ctx.addPath(dotPath)
-    ctx.clip()
-    let dotColors = [
-        CGColor(srgbRed: 1.0, green: 0.44, blue: 0.38, alpha: 1.0),
-        CGColor(srgbRed: 0.94, green: 0.22, blue: 0.19, alpha: 1.0),
-    ] as CFArray
-    let dotGradient = CGGradient(colorsSpace: colorSpace, colors: dotColors, locations: [0.0, 1.0])!
-    ctx.drawLinearGradient(
-        dotGradient,
-        start: CGPoint(x: dotRect.midX, y: dotRect.maxY),
-        end: CGPoint(x: dotRect.midX, y: dotRect.minY),
-        options: []
-    )
-    ctx.restoreGState()
-
-    // Crisp inner rim highlight.
-    let rimInset = max(1.0, s * 0.0025)
-    let rimRect = body.insetBy(dx: rimInset, dy: rimInset)
-    let rimPath = CGPath(roundedRect: rimRect, cornerWidth: radius - rimInset, cornerHeight: radius - rimInset, transform: nil)
-    ctx.addPath(rimPath)
-    ctx.setStrokeColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.14))
-    ctx.setLineWidth(max(1.0, s * 0.003))
+    // The open C frames three beats. Keep the gaps clear at Dock sizes.
+    ctx.setLineCap(.round)
+    ctx.setLineWidth(0.115)
+    ctx.setStrokeColor(CGColor(gray: 1, alpha: 1))
+    ctx.addArc(center: CGPoint(x: 0.46, y: 0.5), radius: 0.285,
+               startAngle: .pi * 0.305, endAngle: .pi * 1.695, clockwise: false)
     ctx.strokePath()
-
+    ctx.setLineWidth(size <= 32 ? 0.086 : 0.078)
+    ctx.setStrokeColor(CGColor(srgbRed: 1, green: 0.36, blue: 0.32, alpha: 1))
+    for (x, amplitude): (CGFloat, CGFloat) in [(0.46, 0.055), (0.625, 0.092), (0.79, 0.036)] {
+        ctx.move(to: CGPoint(x: x, y: 0.5 - amplitude))
+        ctx.addLine(to: CGPoint(x: x, y: 0.5 + amplitude))
+    }
+    ctx.strokePath()
     ctx.restoreGState()
+
     return ctx.makeImage()!
 }
 

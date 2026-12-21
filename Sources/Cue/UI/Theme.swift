@@ -5,66 +5,20 @@ enum CueColor {
     static let cueRed = Color(red: 1.0, green: 0.27, blue: 0.23)
 }
 
-/// Renders the bundled Cue app icon, falling back to a matching vector mark in unbundled runs.
 struct CueAppIcon: View {
-    var size: CGFloat = 48
-
-    private var hasBundledIcon: Bool {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleIconFile") != nil
-    }
-
-    var body: some View {
-        if hasBundledIcon, let icon = NSApp.applicationIconImage {
-            Image(nsImage: icon)
-                .resizable()
-                .interpolation(.high)
-                .frame(width: size, height: size)
-        } else {
-            CueVectorMark(size: size)
-        }
-    }
-}
-
-private struct CueVectorMark: View {
     let size: CGFloat
-    private let bars: [CGFloat] = [0.22, 0.44, 0.64, 0.44, 0.22]
+    static let image = Bundle.main.url(forResource: "AppIcon", withExtension: "icns")
+        .flatMap { NSImage(contentsOf: $0) }
 
     var body: some View {
-        let corner = size * 0.224
-        ZStack {
-            RoundedRectangle(cornerRadius: corner, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            Color(red: 0.145, green: 0.155, blue: 0.185),
-                            Color(red: 0.055, green: 0.060, blue: 0.075),
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-            HStack(spacing: size * 0.052) {
-                ForEach(bars.indices, id: \.self) { index in
-                    Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: [.white, Color(white: 0.85)],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                        .frame(width: size * 0.072, height: size * bars[index])
-                }
+        Group {
+            if let image = Self.image {
+                Image(nsImage: image).resizable()
+            } else {
+                Image(systemName: "waveform").resizable().scaledToFit()
             }
-            Circle()
-                .fill(CueColor.cueRed)
-                .frame(width: size * 0.11, height: size * 0.11)
-                .offset(x: size * 0.23, y: -size * 0.21)
-            RoundedRectangle(cornerRadius: corner, style: .continuous)
-                .strokeBorder(.white.opacity(0.14), lineWidth: 1)
         }
         .frame(width: size, height: size)
-        .shadow(color: .black.opacity(0.24), radius: size * 0.08, y: size * 0.04)
     }
 }
 

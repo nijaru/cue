@@ -45,7 +45,10 @@ final class AppPresence: NSObject, NSApplicationDelegate {
         return .terminateLater
     }
 
-    func applicationDidFinishLaunching(_ notification: Notification) { updateDock() }
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        if let icon = CueAppIcon.image { NSApp.applicationIconImage = icon }
+        updateDock()
+    }
 
     // Dismissing the dictation pill can close the last window. The shortcut
     // and menu bar must keep working until the user explicitly quits.
