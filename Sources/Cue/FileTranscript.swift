@@ -29,6 +29,7 @@ struct FileTranscriptionButton: View {
 struct FileTranscript: View {
     let file: URL
     @Environment(\.dismissWindow) private var dismissWindow
+    @State private var model = SpeechModel.selected
     @State private var phase = Phase.transcribing
     @State private var copyFailed = false
 
@@ -72,14 +73,14 @@ struct FileTranscript: View {
         switch phase {
         case .needsModel:
             VStack {
-                Text("Cohere Transcribe 2 Nano").font(.headline)
-                Text("\(Nano.downloadBytes / 1_000_000) MB").foregroundStyle(.secondary)
+                Text(model.name).font(.headline)
+                Text(model.size).foregroundStyle(.secondary)
             }
         case .downloading:
-            ProgressView("Downloading Nano…")
+            ProgressView("Downloading \(model.name)…")
                 .task {
                     await run {
-                        try await Nano.install()
+                        try await model.install()
                         return .transcribing
                     }
                 }
@@ -87,7 +88,7 @@ struct FileTranscript: View {
             ProgressView("Transcribing…")
                 .task {
                     await run {
-                        let text = try await Transcription.transcribe(file: file)
+                        let text = try await Transcription.transcribe(file: file, model: model)
                         return .result(text.trimmingCharacters(in: .whitespacesAndNewlines))
                     }
                 }

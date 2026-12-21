@@ -1,6 +1,5 @@
 import AVFoundation
 import CoreAudio
-import CueCore
 import Synchronization
 
 /// One stop signal per take. Ending the stream wakes the recorder on stop,
@@ -84,7 +83,6 @@ actor Microphone {
 
     func record(_ take: Recording) async throws -> [Float] {
         try Task.checkCancellation()
-        try Transcription.requireModel()
         guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else {
             throw CaptureError.permission
         }

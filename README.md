@@ -22,8 +22,8 @@ CUE_TEST_NANO=1 swift test --filter offlineDictation
 ```
 
 It simulates a Right Command press, runs the Hold timer, passes a short
-macOS `say` clip through the capture code and Nano, and checks delivery
-to a fake editor.
+macOS `say` clip through file and microphone-buffer recognition with the
+same resident Nano model, and checks delivery to a fake editor.
 It doesn't open the microphone, monitor input, or interact with other apps.
 
 ## Live dictation
@@ -34,8 +34,9 @@ and install Nano if needed. Those are the only requirements for
 for automatic insertion and Paste Last.
 
 Choose **Start Dictation**. Wait for the floating level meter before speaking.
-Click the red stop button on the meter or choose **Stop Dictation**.
-Click × to discard instead.
+Hover over the pill to reveal the red Stop button and × to discard.
+You can also choose **Stop Dictation** from the menu. Release a held
+shortcut to transcribe. A slow transcription reveals its Cancel control.
 Cue replaces the current selection in the original
 editor only if it's still focused and supports direct text replacement.
 It skips secure fields and doesn't send keystrokes or press Return.
@@ -50,6 +51,13 @@ built-in microphone or another non-Bluetooth input. Select a specific
 microphone in Settings to override this, including Bluetooth. Cue won't
 silently substitute another device if it disconnects. Check the microphone indicator
 turns off on stop or discard, including during transcription.
+
+The optional **During recording** setting dims or mutes supported system
+outputs. Dim is relative to the starting volume. Cue attempts to restore
+the original device on stop or discard without overriding manual edits.
+Unchanged is the default. Feedback sounds are off by default.
+Shorter than 150 ms or effectively silent live takes skip inference.
+Cue trims only quiet edges, keeping 200 ms of context and internal pauses.
 
 ## Manual shortcut check
 
@@ -91,10 +99,26 @@ The script doesn't create certificates or change trust settings.
   chord should still discard it. Both also accepts the configured taps.
 - Check sleep/wake during a hold and verify the next gesture still works.
 
+## Speech models
+
+Settings and the CLI share the selected recognizer and its installed files.
+Nano q8 (454 MB) is the default. Parakeet Ultra (632 MB) is an optional
+alternative. **Download** installs a model; **Use** loads it before changing
+the selection. The app preloads the installed selection at launch, warms it
+again at capture start and releases it after 15 minutes idle or on memory
+pressure. No microphone is opened for preloading. File and live jobs use
+one recognizer in turn. A take keeps the model selected when it started.
+
+**Import Model…** copies a matching folder without modifying the source.
+Choose the [Nano q8 folder](https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml/tree/e7abe35295a4d6e7cea3d8c81655f7223f10b31f/q8)
+containing `vocab.json` or the [Ultra folder](https://huggingface.co/FluidInference/parakeet-ultra-coreml/tree/95eaa59a39d4394f047a4dc5cce480388a60d1b6)
+containing `parakeet_vocab.json` and its compiled model directories. Cue
+verifies the pinned files before installing. Arbitrary weights aren't supported.
+
 ## File transcription
 
-Choose **Transcribe Audio File…** from the waveform menu. If Nano isn't
-installed, choose **Download & Transcribe** to install it (~454 MB).
+Choose **Transcribe Audio File…** from the waveform menu. If the selected
+model isn't installed, choose **Download & Transcribe** to install it.
 The result opens in a window. Select text or click **Copy** for the whole
 transcript. Cue doesn't paste it into another app or keep a history.
 File transcription needs neither Input Monitoring nor microphone access.
@@ -104,16 +128,19 @@ avoid SwiftPM dependency resolution while offline:
 
 ```sh
 swift build --product cue
-.build/debug/cue models install nano  # ~454 MB from Hugging Face
+.build/debug/cue models list
+.build/debug/cue models install nano  # or ultra
+.build/debug/cue models select nano
+# Alternatively: .build/debug/cue models import /path/to/model-folder
 .build/debug/cue transcribe recording.m4a > transcript.txt
 ```
 
-Installation verifies a pinned set of Cohere Transcribe 2 Nano q8 files
+Installation verifies a pinned set of model files
 under `~/Library/Application Support/Cue/Models/`. Run the install command
 again to check or repair them. Transcription never downloads models or
 requires the app, microphone, or Input Monitoring. Text goes to stdout;
 diagnostics go to stderr. Failures exit nonzero.
 
-CueCore decodes up to one hour of audio into memory and uses FluidAudio's
-multi-window Core ML recognizer in English. The CLI and app use Nano’s
-clean decode without a separate cleanup model.
+CueCore decodes up to one hour of audio into memory and runs FluidAudio
+locally with Core ML. Nano uses English clean decode. Neither recognizer
+runs a separate cleanup model.

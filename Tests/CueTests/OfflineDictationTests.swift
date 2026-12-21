@@ -1,5 +1,6 @@
 import AVFoundation
 import Carbon.HIToolbox
+import CueCore
 import Testing
 @testable import Cue
 
@@ -28,6 +29,11 @@ func offlineDictation() async throws {
     let samples = sink.take.samples.withLock { $0 }
     try #require(!samples.isEmpty)
 
+    // Exercise both clients of the app's resident recognizer without changing selection.
+    try await Transcription.prewarm(.nano)
+    let fileText = try await Transcription.transcribe(file: url, model: .nano)
+    #expect(fileText.lowercased().contains("do not restart"))
+
     var edits: [String] = []
     let started = AsyncStream<Void>.makeStream()
     let live = LiveDictation(insertion: TextInsertion {
@@ -37,7 +43,7 @@ func offlineDictation() async throws {
         started.continuation.yield()
         for try await _ in take.end.stream {}
         return samples
-    })
+    }, recognize: { try await Transcription.transcribe(samples: $0, model: .nano) })
     // Exercise the production run-loop timer, but never install a tap or poll real keys.
     live.reset(shortcut: Shortcut(activation: .hold))
     let monitor = ShortcutMonitor(dictation: live, isDown: { $0 == .standard })

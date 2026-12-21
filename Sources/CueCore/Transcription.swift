@@ -3,12 +3,13 @@ import FluidAudio
 import Foundation
 
 public enum CueError: LocalizedError, Equatable {
-    case missingModel, invalidAudio, tooLong, truncated
+    case missingModel, unsupportedModel, invalidAudio, tooLong, truncated
     case invalidDownload(String)
 
     public var errorDescription: String? {
         switch self {
-        case .missingModel: "Missing or incomplete Nano model."
+        case .missingModel: "The selected speech model is missing or incomplete."
+        case .unsupportedModel: "Choose a supported Nano q8 or Parakeet Ultra model folder."
         case .invalidAudio: "Expected a readable, nonempty audio file."
         case .tooLong: "Audio exceeds the current limit of one hour."
         case .truncated: "Recognition reached its token limit. Try a shorter clip."
@@ -32,39 +33,58 @@ public enum Transcription {
         return samples
     }
 
-    public static func transcribe(file: URL) async throws -> String {
-        try requireModel()
-        return try await recognize(decode(file))
+    public static func prewarm(_ model: SpeechModel = .selected) async throws {
+        try await RecognizerPool.shared.withRecognizer(model) { _ in }
     }
 
-    /// Input is mono, 16 kHz floating-point PCM, just like decoded files.
-    public static func transcribe(samples: [Float]) async throws -> String {
+    public static func releaseModels() async { await RecognizerPool.shared.release() }
+
+    public static func transcribe(file: URL, model: SpeechModel = .selected) async throws -> String {
+        guard model.installed else { throw CueError.missingModel }
+        return try await recognize(decode(file), model: model)
+    }
+
+    /// Input is mono, 16 kHz floating-point PCM. Don't trim imported files.
+    public static func transcribe(samples: [Float], model: SpeechModel = .selected) async throws -> String {
         try Task.checkCancellation()
         guard !samples.isEmpty else { throw CueError.invalidAudio }
-        // Skip accidental releases and silence before even loading Core ML.
-        // Don't impose a minimum duration on imported files.
         guard samples.count >= 2_400, !CoherePipeline.isEffectivelySilent(samples[...]) else { return "" }
-        try requireModel()
-        return try await recognize(samples)
+        return try await recognize(trimEdges(samples), model: model)
     }
 
-    public static func requireModel() throws {
-        guard Nano.installed(at: Nano.directory) else { throw CueError.missingModel }
+    /// Cut only sustained near-silence at the edges, retaining 200 ms of context.
+    static func trimEdges(_ samples: [Float]) -> [Float] {
+        let pad = 3_200
+        guard samples.count > pad * 2,
+              let first = samples.firstIndex(where: { abs($0) >= 0.001 }),
+              let last = samples.lastIndex(where: { abs($0) >= 0.001 }) else { return samples }
+        let start = max(0, first - pad)
+        let end = min(samples.count, last + pad + 1)
+        guard start > 0 || end < samples.count else { return samples }
+        return Array(samples[start..<end])
     }
 
-    private static func recognize(_ samples: [Float]) async throws -> String {
-        try Task.checkCancellation()
-        let dir = Nano.directory
+    private static func recognize(_ samples: [Float], model: SpeechModel) async throws -> String {
+        try await RecognizerPool.shared.withRecognizer(model) { recognize in
+            let text = try await recognize(samples)
+            try Task.checkCancellation()
+            return text
+        }
+    }
+}
+
+extension Nano {
+    static func load(from dir: URL) async throws -> Recognizer {
         let models = try await CoherePipeline.loadModels(
             encoderDir: dir, decoderDir: dir, vocabDir: dir, model: .transcribe2Nano,
             decoderVariant: .v5Int8, wordTimestamps: false)
-        try Task.checkCancellation()
-        let result = try await CoherePipeline().transcribeLong(
-            audio: samples, models: models, language: .english, transcriptMode: .clean,
-            // Overlap matching can collapse repeated instructions across a boundary.
-            chunking: .pauseAligned(), skipSilentWindows: true)
-        try Task.checkCancellation()
-        guard result.cappedWindows == 0 else { throw CueError.truncated }
-        return result.text
+        return { samples in
+            let result = try await CoherePipeline().transcribeLong(
+                audio: samples, models: models, language: .english, transcriptMode: .clean,
+                // Overlap matching can collapse repeated instructions across a boundary.
+                chunking: .pauseAligned(), skipSilentWindows: true)
+            guard result.cappedWindows == 0 else { throw CueError.truncated }
+            return result.text
+        }
     }
 }

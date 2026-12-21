@@ -9,6 +9,7 @@ struct SetupStatus: Equatable {
     var inputMonitoring = false
     var shortcutActive = false
     var modelInstalled = false
+    var model = SpeechModel.nano
     var shortcutEnabled = true
 
     var needsPermissions: Bool { !microphone || !accessibility || needsInputMonitoring }
@@ -21,8 +22,11 @@ struct SetupStatus: Equatable {
 final class Setup: NSObject, ObservableObject {
     let dictation = LiveDictation(insertion: TextInsertion(focused: TextInsertion.systemFocus))
     private let panel = DictationPanel()
+    private let feedback = RecordingFeedback()
+    private let pressure = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
     private(set) lazy var monitor = ShortcutMonitor(dictation: dictation)
     @Published private(set) var status = SetupStatus()
+    @Published var needsRepair: Set<SpeechModel> = []
     @Published var binding = ShortcutBinding.saved {
         didSet {
             ShortcutBinding.saved = binding
@@ -34,6 +38,10 @@ final class Setup: NSObject, ObservableObject {
 
     override init() {
         super.init()
+        pressure.setEventHandler { Task { await Transcription.releaseModels() } }
+        pressure.resume()
+        NotificationCenter.default.addObserver(self, selector: #selector(terminate),
+            name: NSApplication.willTerminateNotification, object: nil)
         observeDictation()
         refresh()
         let workspace = NSWorkspace.shared.notificationCenter
@@ -43,6 +51,11 @@ final class Setup: NSObject, ObservableObject {
         for name in [NSApplication.didBecomeActiveNotification, NSMenu.didBeginTrackingNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: name, object: nil)
         }
+    }
+
+    @objc private func terminate() {
+        dictation.send(.cancel)
+        feedback.stop()
     }
 
     // MenuBarExtra observes Setup, not changes inside its nested session.
@@ -57,7 +70,21 @@ final class Setup: NSObject, ObservableObject {
                 guard let self else { return }
                 self.observeDictation()
                 self.objectWillChange.send()
+                if self.dictation.ready { self.feedback.start() } else { self.feedback.stop() }
                 self.panel.update(self.dictation)
+            }
+        }
+    }
+
+    func warm(_ model: SpeechModel) {
+        Task(priority: .utility) {
+            do {
+                try await Transcription.prewarm(model)
+                needsRepair.remove(model)
+            } catch CueError.invalidDownload {
+                needsRepair.insert(model)
+            } catch {
+                // A transient runtime failure can be retried on the next take.
             }
         }
     }
@@ -66,17 +93,19 @@ final class Setup: NSObject, ObservableObject {
         if status.microphone != (AVCaptureDevice.authorizationStatus(for: .audio) == .authorized)
             || status.accessibility != AXIsProcessTrusted()
             || status.inputMonitoring != CGPreflightListenEventAccess()
-            || status.shortcutActive != monitor.enabled {
+            || status.shortcutActive != monitor.enabled
+            || status.model != SpeechModel.selected || status.modelInstalled != status.model.installed {
             refresh()
         }
     }
 
     @objc func refresh() {
+        let model = SpeechModel.selected
         var next = SetupStatus(
             microphone: AVCaptureDevice.authorizationStatus(for: .audio) == .authorized,
             accessibility: AXIsProcessTrusted(),
             inputMonitoring: CGPreflightListenEventAccess(),
-            modelInstalled: (try? Transcription.requireModel()) != nil,
+            modelInstalled: model.installed, model: model,
             shortcutEnabled: binding != nil && !editingShortcut
         )
         // Accessibility can authorize the listen-only tap without a separate grant.
@@ -86,6 +115,9 @@ final class Setup: NSObject, ObservableObject {
         next.shortcutActive = monitor.enabled
         dictation.automaticInsertion = next.accessibility
             && (UserDefaults.standard.object(forKey: "automaticInsertion") as? Bool ?? true)
+        if next.modelInstalled && (!status.modelInstalled || status.model != model) {
+            warm(model)
+        }
         if next != status { status = next }
     }
 }
@@ -122,8 +154,6 @@ struct SetupSettings: View {
     @State private var guide = PermissionGuide()
     @AppStorage("activation") private var activation = Activation.tap
     @AppStorage("doubleTap") private var doubleTap = true
-    @State private var downloading = false
-    @State private var downloadError: String?
 
     var body: some View {
         Form {
@@ -148,12 +178,15 @@ struct SetupSettings: View {
                         .foregroundStyle(.primary, .orange)
                 }
             }
-            if setup.status.microphone || setup.status.accessibility {
+            if setup.status.accessibility {
                 Section("Dictation") {
-                    if setup.status.microphone { MicrophonePicker() }
-                    if setup.status.accessibility {
-                        Toggle("Insert text automatically", isOn: $automaticInsertion)
-                    }
+                    Toggle("Insert text automatically", isOn: $automaticInsertion)
+                }
+            }
+            if setup.status.microphone {
+                Section("Audio") {
+                    MicrophonePicker()
+                    FeedbackSettings()
                 }
             }
             Section("Shortcut") {
@@ -175,21 +208,7 @@ struct SetupSettings: View {
                     }
                 }
             }
-            Section("Model") {
-                LabeledContent {
-                    if setup.status.modelInstalled {
-                        Text("\(Nano.downloadBytes / 1_000_000) MB").foregroundStyle(.secondary)
-                    } else if downloading {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Button("Download · \(Nano.downloadBytes / 1_000_000) MB") { download() }
-                    }
-                } label: {
-                    Text("Cohere Transcribe 2 Nano")
-                    Text("English · On device")
-                }
-                if let downloadError { Text(downloadError).foregroundStyle(.secondary) }
-            }
+            ModelSettings(setup: setup)
             GeneralSettings(presence: presence)
         }
         .formStyle(.grouped)
@@ -237,16 +256,6 @@ struct SetupSettings: View {
     private func openPrivacy(_ pane: String) {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_\(pane)") {
             NSWorkspace.shared.open(url)
-        }
-    }
-
-    private func download() {
-        downloading = true
-        downloadError = nil
-        Task {
-            do { try await Nano.install() } catch { downloadError = error.localizedDescription }
-            downloading = false
-            setup.refresh()
         }
     }
 }

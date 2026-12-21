@@ -38,7 +38,7 @@ import Testing
     try Data("not audio".utf8).write(to: url)
     defer { try? FileManager.default.removeItem(at: url) }
     #expect(throws: CueError.invalidAudio) { try Transcription.decode(url) }
-    #expect(!Nano.installed(at: url))
-    let file = Nano.File("test", 9, String(repeating: "0", count: 64))
+    #expect(!SpeechModel.nano.matches(url))
+    let file = ModelFile("test", 9, String(repeating: "0", count: 64))
     #expect(throws: CueError.invalidDownload("test")) { try file.verify(url) }
 }

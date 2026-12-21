@@ -17,11 +17,11 @@ final class LiveDictation {
     @ObservationIgnored private var take: Recording?
     private let insertion: TextInsertion
     private let record: @Sendable (Recording) async throws -> [Float]
-    private let recognize: @Sendable ([Float]) async throws -> String
+    private let recognize: (@Sendable ([Float]) async throws -> String)?
 
     init(insertion: TextInsertion,
          record: @escaping @Sendable (Recording) async throws -> [Float] = { try await Microphone().record($0) },
-         recognize: @escaping @Sendable ([Float]) async throws -> String = { try await Transcription.transcribe(samples: $0) }) {
+         recognize: (@Sendable ([Float]) async throws -> String)? = nil) {
         self.insertion = insertion
         self.record = record
         self.recognize = recognize
@@ -67,9 +67,13 @@ final class LiveDictation {
             }
             self.take = take
             let target = automaticInsertion ? insertion.focused() : nil
+            let model = SpeechModel.selected
+            if recognize == nil {
+                Task(priority: .utility) { try? await Transcription.prewarm(model) }
+            }
             work = Task { [capturing] in
                 await capturing?.value
-                await run(take, id: id, target: target)
+                await run(take, id: id, target: target, model: model)
             }
             capturing = work
         case .processing:
@@ -94,14 +98,18 @@ final class LiveDictation {
         startedAt = nil
     }
 
-    private func run(_ take: Recording, id: UUID, target: TextInsertion.Editor?) async {
+    private func run(_ take: Recording, id: UUID, target: TextInsertion.Editor?, model: SpeechModel) async {
         do {
             try Task.checkCancellation()
+            if recognize == nil && !model.installed { throw CueError.missingModel }
             let samples = try await record(take)
             try Task.checkCancellation()
             capturing = nil // A new capture needn't wait for inference.
             guard session.phase == .processing(id) else { throw CaptureError.interrupted }
-            let text = try await recognize(samples).trimmingCharacters(in: .whitespacesAndNewlines)
+            let raw: String
+            if let recognize { raw = try await recognize(samples) }
+            else { raw = try await Transcription.transcribe(samples: samples, model: model) }
+            let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             session.finish(id) {
                 if text.isEmpty {
                     message = "No speech detected."
