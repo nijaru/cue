@@ -40,6 +40,13 @@ actor Microphone {
             ?? available.first
     }
 
+    static var audioSettings: [String: Any] {
+        [
+            AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16_000, AVNumberOfChannelsKey: 1,
+            AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsBigEndianKey: false,
+        ]
+    }
+
     func record(_ take: Recording) async throws -> [Float] {
         try Task.checkCancellation()
         try Transcription.requireModel()
@@ -60,10 +67,7 @@ actor Microphone {
         session.addInput(input)
         guard session.canAddOutput(output) else { throw CaptureError.interrupted }
         session.addOutput(output)
-        output.audioSettings = [
-            AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16_000, AVNumberOfChannelsKey: 1,
-            AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsBigEndianKey: false,
-        ]
+        output.audioSettings = Self.audioSettings
         let sink = SampleSink(take: take)
         let queue = DispatchQueue(label: "Cue.Microphone", qos: .userInitiated)
         output.setSampleBufferDelegate(sink, queue: queue)
@@ -95,7 +99,7 @@ actor Microphone {
     }
 }
 
-private final class SampleSink: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate, Sendable {
+final class SampleSink: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate, Sendable {
     let samples = Mutex<[Float]>([])
     let take: Recording
 
@@ -103,6 +107,10 @@ private final class SampleSink: NSObject, AVCaptureAudioDataOutputSampleBufferDe
 
     func captureOutput(_ output: AVCaptureOutput, didOutput buffer: CMSampleBuffer,
                        from connection: AVCaptureConnection) {
+        append(buffer)
+    }
+
+    func append(_ buffer: CMSampleBuffer) {
         let count = buffer.numSamples
         guard count > 0, let format = buffer.formatDescription?.audioStreamBasicDescription,
               format.mSampleRate == 16_000, format.mChannelsPerFrame == 1,

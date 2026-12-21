@@ -10,11 +10,14 @@ final class LiveDictation {
     private(set) var ready = false
     @ObservationIgnored private(set) var work: Task<Void, Never>?
     @ObservationIgnored private var take: Recording?
+    private let insertion: TextInsertion
     private let record: @Sendable (Recording) async throws -> [Float]
     private let recognize: @Sendable ([Float]) async throws -> String
 
-    init(record: @escaping @Sendable (Recording) async throws -> [Float] = { try await Microphone().record($0) },
+    init(insertion: TextInsertion,
+         record: @escaping @Sendable (Recording) async throws -> [Float] = { try await Microphone().record($0) },
          recognize: @escaping @Sendable ([Float]) async throws -> String = { try await Transcription.transcribe(samples: $0) }) {
+        self.insertion = insertion
         self.record = record
         self.recognize = recognize
     }
@@ -25,6 +28,11 @@ final class LiveDictation {
         case .processing: "ellipsis.circle"
         case .idle: message == nil ? "waveform" : "exclamationmark.triangle"
         }
+    }
+
+    func pasteLast() {
+        guard session.phase == .idle, let last else { return }
+        message = insertion.insert(last, into: insertion.focused())
     }
 
     func reset(shortcut: Shortcut) {
@@ -46,7 +54,8 @@ final class LiveDictation {
                 self?.ready = true
             }
             self.take = take
-            work = Task { await run(take, id: id) }
+            let target = insertion.focused()
+            work = Task { await run(take, id: id, target: target) }
         case .processing:
             // A quick release must not open a microphone after the gesture ends.
             guard ready else {
@@ -68,7 +77,7 @@ final class LiveDictation {
         ready = false
     }
 
-    private func run(_ take: Recording, id: UUID) async {
+    private func run(_ take: Recording, id: UUID, target: TextInsertion.Editor?) async {
         do {
             try Task.checkCancellation()
             let samples = try await record(take)
@@ -76,7 +85,12 @@ final class LiveDictation {
             guard session.phase == .processing(id) else { throw CaptureError.interrupted }
             let text = try await recognize(samples).trimmingCharacters(in: .whitespacesAndNewlines)
             session.finish(id) {
-                if text.isEmpty { message = "No speech detected." } else { last = text }
+                if text.isEmpty {
+                    message = "No speech detected."
+                } else {
+                    last = text
+                    message = insertion.insert(text, into: target)
+                }
                 work = nil
             }
         } catch {

@@ -1,3 +1,4 @@
+@preconcurrency import ApplicationServices
 import AVFoundation
 import SwiftUI
 
@@ -7,7 +8,7 @@ struct Cue: App {
     private let dictation: LiveDictation
 
     init() {
-        let dictation = LiveDictation()
+        let dictation = LiveDictation(insertion: TextInsertion(focused: TextInsertion.systemFocus))
         self.dictation = dictation
         _monitor = StateObject(wrappedValue: ShortcutMonitor(dictation: dictation))
     }
@@ -69,6 +70,12 @@ private struct DictationMenu: View {
                 } else {
                     Button("Start Dictation") { dictation.send(.toggle) }
                 }
+                if !AXIsProcessTrusted() {
+                    Button("Enable Text Insertion…") {
+                        let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+                        _ = AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary)
+                    }
+                }
                 if let message = dictation.message { Text(message) }
             case .recording:
                 Button("Stop Dictation") { dictation.send(.toggle) }
@@ -83,6 +90,8 @@ private struct DictationMenu: View {
             NSPasteboard.general.setString(text, forType: .string)
         }
         .disabled(dictation.last == nil)
+        Button("Paste Last") { dictation.pasteLast() }
+            .disabled(dictation.last == nil || dictation.session.phase != .idle)
     }
 }
 

@@ -14,13 +14,31 @@ sh Scripts/build-app.sh
 open .build/Cue.app
 ```
 
+The regular tests simulate microphone and editor events. With Nano already
+installed, run the optional speech test:
+
+```sh
+CUE_TEST_NANO=1 swift test --filter offlineDictation
+```
+
+It generates a short clip with macOS `say` (Samantha), passes audio buffers
+through the capture code and Nano, and checks delivery to a fake editor.
+It doesn't open the microphone, monitor input, or interact with other apps.
+
 ## Live dictation
 
 Install Nano first (see File transcription). Choose **Allow Microphone…**
 in Cue’s menu, then **Start Dictation**. Wait for the stop icon before
 speaking. Choose **Stop Dictation** and wait for processing to finish.
-**Copy Last** copies the most recent successful dictation. Cue holds it
-in memory until replaced or the app quits. It doesn't insert text yet.
+Choose **Enable Text Insertion…** to grant Accessibility access for
+automatic insertion. Cue replaces the current selection in the original
+editor only if it's still focused and supports direct text replacement.
+It skips secure fields and doesn't send keystrokes or press Return.
+
+**Paste Last** targets the currently focused editor. Both actions use
+Accessibility, not the clipboard. For unsupported editors, including some
+terminals, use **Copy Last** and paste manually. The last successful
+dictation stays in memory until replaced or the app quits.
 
 Cue requests the default input unless it’s Bluetooth, then prefers a
 built-in microphone or another non-Bluetooth input. It won't start if
@@ -40,6 +58,10 @@ identity for repeat builds. Permissions may reset when ad hoc builds change.
   stop icon without moving focus. Speak and tap once to transcribe.
   Press Escape during capture or processing to discard instead. Verify
   Copy Last still offers the prior successful result after cancellation.
+- In a scratch TextEdit document, check insertion and selection replacement.
+  Change focus to a second document before stopping: neither document
+  should change. Try Paste Last in the second document. Check that the
+  clipboard remains untouched until you explicitly use Copy Last.
 - Try left Command, both Commands, Command-C, Command-Tab and Command-click.
   None should toggle the indicator, even after one right Command tap.
 - In Settings, try Tap with Double-tap off, Hold, and Both. Hold should

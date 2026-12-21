@@ -2,6 +2,7 @@ import CoreAudio
 import Testing
 @testable import Cue
 
+@Suite(.timeLimit(.minutes(1)))
 @MainActor
 struct LiveDictationTests {
     @Test func automaticInputAvoidsHeadsets() {
@@ -18,7 +19,11 @@ struct LiveDictationTests {
 
     @Test func menuAndShortcutShareCapture() async throws {
         let started = AsyncStream<Void>.makeStream()
-        let live = LiveDictation(record: { take in
+        var edits: [String] = []
+        let insertion = TextInsertion {
+            TextInsertion.Editor(pid: 1, identity: "editor") { edits.append($0); return true }
+        }
+        let live = LiveDictation(insertion: insertion, record: { take in
             await take.ready()
             started.continuation.yield()
             for try await _ in take.end.stream {}
@@ -46,18 +51,26 @@ struct LiveDictationTests {
         #expect(recording.isCancelled)
         #expect(live.last == "hello")
         #expect(live.message == nil)
+        #expect(edits == ["hello"])
     }
 
     @Test func cancelWhileRecognizingSuppressesResult() async throws {
         let progress = AsyncStream<Void>.makeStream()
-        let live = LiveDictation(record: { take in
+        let release = AsyncStream<Void>.makeStream()
+        let insertion = TextInsertion {
+            TextInsertion.Editor(pid: 1, identity: "editor") { _ in
+                Issue.record("Inserted a cancelled transcript")
+                return true
+            }
+        }
+        let live = LiveDictation(insertion: insertion, record: { take in
             await take.ready()
             progress.continuation.yield()
             for try await _ in take.end.stream {}
             return [0.1]
         }, recognize: { _ in
             progress.continuation.yield()
-            try? await Task.sleep(for: .seconds(5))
+            for await _ in release.stream {}
             return "stale"
         })
         var events = progress.stream.makeAsyncIterator()
@@ -67,13 +80,14 @@ struct LiveDictationTests {
         _ = await events.next()
         let processing = try #require(live.work)
         live.send(.cancel)
+        release.continuation.finish()
         await processing.value
         #expect(live.last == nil)
         #expect(live.session.phase == .idle)
     }
 
     @Test func interruptedTakeCanRestart() async {
-        let live = LiveDictation(record: { take in
+        let live = LiveDictation(insertion: TextInsertion { nil }, record: { take in
             take.interrupt()
             for try await _ in take.end.stream {}
             return []
