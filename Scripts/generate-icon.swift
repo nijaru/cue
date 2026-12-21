@@ -54,29 +54,24 @@ func renderIcon(size: Int) -> CGImage {
     ctx.drawLinearGradient(background, start: CGPoint(x: 0.24, y: 1), end: CGPoint(x: 0.7, y: 0),
                            options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
 
-    // The first beat sits between the ends of a sound wave. At 16 px,
-    // align the beats to pixel centers so their gaps survive rasterization.
-    let small = size == 16
-    ctx.setLineCap(.round)
-    ctx.setLineWidth(small ? 0.125 : 0.11)
+    // A radial cut leaves room for the waveform to cross the ring.
+    let small = size <= 32
+    let angle = CGFloat(small ? 47 : 42) * .pi / 180
+    ctx.setLineWidth(0.134)
     ctx.setStrokeColor(CGColor(gray: 1, alpha: 1))
-    ctx.move(to: CGPoint(x: 0.418, y: 0.785))
-    ctx.addCurve(to: CGPoint(x: 0.418, y: 0.215),
-                 control1: CGPoint(x: 0.114, y: 0.688),
-                 control2: CGPoint(x: 0.114, y: 0.312))
+    ctx.addArc(center: CGPoint(x: 0.46, y: 0.5), radius: 0.283,
+               startAngle: angle, endAngle: 2 * .pi - angle, clockwise: false)
     ctx.strokePath()
 
-    func beat(_ x: CGFloat, amplitude: CGFloat, width: CGFloat) {
+    ctx.setLineCap(.round)
+    ctx.setLineWidth(0.082)
+    ctx.setStrokeColor(CGColor(srgbRed: 1, green: 0.38, blue: 0.32, alpha: 1))
+    for (x, amplitude): (CGFloat, CGFloat) in [(0.51, 0.036), (0.675, 0.078), (0.84, 0.028)] {
         let center = small ? (floor(x * body.width + inset) + 0.5 - inset) / body.width : x
-        ctx.setLineWidth(width)
         ctx.move(to: CGPoint(x: center, y: 0.5 - amplitude))
         ctx.addLine(to: CGPoint(x: center, y: 0.5 + amplitude))
-        ctx.strokePath()
     }
-    beat(0.418, amplitude: small ? 0.048 : 0.068, width: 0.099)
-    ctx.setStrokeColor(CGColor(srgbRed: 1, green: 0.38, blue: 0.32, alpha: 1))
-    beat(0.615, amplitude: 0.162, width: 0.111)
-    beat(0.81, amplitude: 0.039, width: 0.099)
+    ctx.strokePath()
     ctx.restoreGState()
 
     return ctx.makeImage()!
