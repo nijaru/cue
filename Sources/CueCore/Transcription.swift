@@ -2,13 +2,13 @@ import AVFoundation
 import FluidAudio
 import Foundation
 
-enum CueError: LocalizedError, Equatable {
+public enum CueError: LocalizedError, Equatable {
     case missingModel, invalidAudio, tooLong, truncated
     case invalidDownload(String)
 
-    var errorDescription: String? {
+    public var errorDescription: String? {
         switch self {
-        case .missingModel: "Missing or incomplete Nano model. Run: cue models install nano"
+        case .missingModel: "Missing or incomplete Nano model."
         case .invalidAudio: "Expected a readable, nonempty audio file."
         case .tooLong: "Audio exceeds the current limit of one hour."
         case .truncated: "Recognition reached its token limit. Try a shorter clip."

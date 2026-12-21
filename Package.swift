@@ -12,7 +12,7 @@ let package = Package(
         .package(url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.18.8"),
     ],
     targets: [
-        .executableTarget(name: "Cue"),
+        .executableTarget(name: "Cue", dependencies: ["CueCore"]),
         .target(name: "CueCore", dependencies: ["FluidAudio"]),
         .executableTarget(name: "CueCLI", dependencies: ["CueCore"]),
         .testTarget(name: "CueCoreTests", dependencies: ["CueCore"]),

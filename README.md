@@ -2,9 +2,9 @@
 
 Local dictation for macOS. Requires macOS 15 or later and Swift 6.
 
-The CLI transcribes local English audio files. The menu bar prototype
-tests right Command gestures with an indicator. It doesn't yet record
-audio or transcribe. Monitoring starts off on every launch.
+The menu bar app and CLI transcribe local English audio files. The
+right Command shortcut still controls an indicator, not the microphone.
+Shortcut monitoring starts off on every launch.
 
 ## Development
 
@@ -14,13 +14,13 @@ sh Scripts/build-app.sh
 open .build/Cue.app
 ```
 
+## Manual shortcut check
+
 Choose **Enable Shortcut** from the waveform menu. Allow Input Monitoring
 if prompted, then quit and reopen Cue and enable the shortcut again. The
 listen-only event tap doesn't store keystrokes or suppress input. Builds are
 ad hoc signed by default; set `CUE_SIGN_IDENTITY` to an Apple Development
 identity for repeat builds. Permissions may reset when ad hoc builds change.
-
-## Manual shortcut check
 
 - Open Settings from the menu. Check that Cue has no Dock icon.
 - Focus TextEdit. Double-tap right Command. The waveform should become a
@@ -34,8 +34,14 @@ identity for repeat builds. Permissions may reset when ad hoc builds change.
 
 ## File transcription
 
-Build once, then run the executable directly to avoid SwiftPM dependency
-resolution while offline:
+Choose **Transcribe Audio File…** from the waveform menu. If Nano isn't
+installed, choose **Download & Transcribe** to install it (~454 MB).
+The result opens in a window. Select text or click **Copy** for the whole
+transcript. Cue doesn't paste it into another app or keep a history.
+File transcription needs neither Input Monitoring nor microphone access.
+
+The CLI uses the same model files. Run the built executable directly to
+avoid SwiftPM dependency resolution while offline:
 
 ```sh
 swift build --product cue
@@ -51,4 +57,4 @@ diagnostics go to stderr. Failures exit nonzero.
 
 CueCore decodes up to one hour of audio into memory and uses FluidAudio's
 multi-window Core ML recognizer in English clean mode. This is recognition,
-not a separate cleanup model. The file picker and live capture are planned.
+not a separate cleanup model.

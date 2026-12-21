@@ -31,6 +31,9 @@ struct CueCLI {
                 diagnostic(usage)
                 exit(2)
             }
+        } catch CueError.missingModel {
+            diagnostic("cue: \(CueError.missingModel.localizedDescription) Run: cue models install nano")
+            exit(1)
         } catch {
             diagnostic("cue: \(error.localizedDescription)")
             exit(1)
