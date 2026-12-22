@@ -17,8 +17,10 @@ struct SettingsView: View {
                 ModelSettings(setup: setup)
             }
         }
+        // Fit the selected form, leaving room for the window toolbar on short displays.
         .frame(width: 460)
-        .frame(minHeight: 500, idealHeight: 540, maxHeight: .infinity)
+        .frame(maxHeight: NSScreen.main.map { $0.visibleFrame.height - 100 })
+        .fixedSize(horizontal: false, vertical: true)
         // System Settings grants access asynchronously, often while Cue is inactive.
         .task(id: setup.status.needsPermissions || (setup.status.shouldTryShortcut && !setup.status.shortcutActive)) {
             guard setup.status.needsPermissions || (setup.status.shouldTryShortcut && !setup.status.shortcutActive) else { return }
