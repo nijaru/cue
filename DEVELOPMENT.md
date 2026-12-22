@@ -3,12 +3,16 @@
 Use Swift 6.3 or later on an Apple Silicon Mac running macOS 15 or later. SwiftPM resolves the pinned dependencies on the first build. FloatingPermissions handles the Accessibility guide in the app. Swift Argument Parser is linked only into the CLI.
 
 ```sh
+git clone https://github.com/nijaru/cue.git
+cd cue
 swift test
 sh Scripts/build-app.sh
 open .build/Cue.app
 ```
 
 `Scripts/build-app.sh` signs with `CUE_SIGN_IDENTITY` if set, otherwise a local `Cue Local Development` certificate if available, falling back to ad hoc signing (which can reset macOS permissions between builds). Set `CUE_BUILD_CONFIG=release` for a release bundle.
+
+For the CLI alone, run `swift build -c release --product cue` and install the resulting `cue` executable in a directory on your `PATH`.
 
 For a local release-mode build with the bundled CLI and no update feed, run:
 

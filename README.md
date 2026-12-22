@@ -4,13 +4,13 @@ Cue is a menu bar app for offline dictation on macOS. It can also transcribe aud
 
 ## Installation
 
-Cue requires an Apple Silicon Mac running macOS 15 or later. Build from source with Swift 6.3 or later:
+Cue requires an Apple Silicon Mac running macOS 15 or later. Move `Cue.app` to Applications and open it. To build the app and CLI from source, see [Building Cue](DEVELOPMENT.md#building-cue).
+
+Packaged builds include the `cue` command. To make it available in your shell, link it into a directory on your `PATH`, such as `~/.local/bin`:
 
 ```sh
-git clone https://github.com/nijaru/cue.git
-cd cue
-sh Scripts/build-app.sh
-open .build/Cue.app
+mkdir -p ~/.local/bin
+ln -s /Applications/Cue.app/Contents/Helpers/cue ~/.local/bin/cue
 ```
 
 On first launch, download a [model](#models) and allow microphone access. Grant Accessibility access for the global shortcut, insertion at the cursor, and Return and Escape controls.
@@ -54,9 +54,8 @@ For other languages, import a compatible ChatML GGUF model under **Settings → 
 The `cue` command writes the transcript to standard output. It runs independently of the menu bar app and needs no microphone or Accessibility permissions.
 
 ```sh
-swift build --product cue
-.build/debug/cue models install nano
-.build/debug/cue transcribe --model nano recording.m4a > transcript.txt
+cue models install nano
+cue transcribe --model nano recording.m4a > transcript.txt
 ```
 
 Omit `--model` to use the model selected in the app. Use `cue transcribe --help` or `cue models --help` for command details. Generate shell completions with `cue --generate-completion-script zsh` (also supports `bash` and `fish`).
