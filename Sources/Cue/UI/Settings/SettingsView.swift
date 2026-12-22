@@ -17,7 +17,8 @@ struct SettingsView: View {
                 ModelSettings(setup: setup)
             }
         }
-        .frame(minWidth: 500, idealWidth: 540, minHeight: 360, idealHeight: 480)
+        .frame(width: 460)
+        .frame(minHeight: 500, idealHeight: 540, maxHeight: .infinity)
         // System Settings grants access asynchronously, often while Cue is inactive.
         .task(id: setup.status.needsPermissions || (setup.status.shouldTryShortcut && !setup.status.shortcutActive)) {
             guard setup.status.needsPermissions || (setup.status.shouldTryShortcut && !setup.status.shortcutActive) else { return }
