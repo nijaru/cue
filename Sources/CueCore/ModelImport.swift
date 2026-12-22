@@ -47,7 +47,7 @@ extension SpeechModel {
             // A GGUF can contain a non-speech model. Exercise the actual decoder
             // on the staged copy before exposing anything in the library.
             let recognize = try GGUFRecognizer.load(file: stage, model: model)
-            _ = try await recognize((0..<16_000).map { sin(Float($0) * 0.1) * 0.02 }, nil)
+            _ = try await recognize((0..<16_000).map { sin(Float($0) * 0.1) * 0.02 }[...], nil)
             try model.asset.publish(stage)
             return model
         }

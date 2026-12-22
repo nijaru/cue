@@ -41,12 +41,21 @@ struct FileTranscript: View {
             switch job.phase {
             case .needsModel:
                 ContentUnavailableView {
-                    Label("Model Not Installed", systemImage: "square.stack.3d.up")
+                    Label("Model Unavailable", systemImage: "square.stack.3d.up")
                 } description: {
-                    Text("\(model.name) (\(model.size)) is required to transcribe this file.")
+                    if model.imported {
+                        Text("Import \(model.name) again in Settings → Models, then retry.")
+                    } else {
+                        Text("\(model.name) (\(model.size)) is required to transcribe this file.")
+                    }
                 } actions: {
-                    Button("Download & Transcribe") { job.start(.download) }
-                        .buttonStyle(.borderedProminent)
+                    if model.imported {
+                        SettingsLink()
+                        Button("Try Again") { job.start(.transcribe) }
+                    } else {
+                        Button("Download & Transcribe") { job.start(.download) }
+                            .buttonStyle(.borderedProminent)
+                    }
                 }
 
             case .running(.download):

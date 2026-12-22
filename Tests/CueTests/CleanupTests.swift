@@ -23,6 +23,22 @@ import Testing
 }
 
 @Test(.enabled(if: ProcessInfo.processInfo.environment["CUE_TEST_CLEANUP"] == "1"))
+@MainActor func enablingFallbackPersistsResolvedModel() async throws {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    defaults.set("missing", forKey: "cleanupModel")
+    defaults.set(true, forKey: "cleanupEnabled")
+    let settings = CleanupSettings(defaults: defaults)
+    #expect(!settings.enabled)
+    settings.setEnabled(true)
+    await settings.task?.value
+    await Cleanup.shared.release()
+    #expect(settings.enabled)
+    #expect(CleanupSettings(defaults: defaults).enabled)
+}
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["CUE_TEST_CLEANUP"] == "1"))
 func importLocalCleanupModel() async throws {
     let worker = Cleanup()
     let fm = FileManager.default
@@ -37,7 +53,9 @@ func importLocalCleanupModel() async throws {
     try handle.seekToEnd()
     try handle.write(contentsOf: Data([0]))
     try handle.close()
-    let model = try await worker.importModel(from: file, into: root)
+    let link = dir.appending(path: "link.gguf")
+    try fm.createSymbolicLink(at: link, withDestinationURL: file)
+    let model = try await worker.importModel(from: link, into: root)
     #expect(model.imported)
     #expect(try await worker.importModel(from: file, into: root).id == model.id)
     #expect(CleanupModel.imports(in: root).map(\.id) == [model.id])

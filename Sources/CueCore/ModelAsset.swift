@@ -22,7 +22,15 @@ package struct ModelAsset: Sendable {
 
     package static func digest(_ url: URL) throws -> String {
         let data = try Data(contentsOf: url, options: .mappedIfSafe)
-        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        var hash = SHA256()
+        try data.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
+            let chunk = 4 * 1024 * 1024
+            for start in stride(from: 0, to: bytes.count, by: chunk) {
+                try Task.checkCancellation()
+                hash.update(bufferPointer: UnsafeRawBufferPointer(rebasing: bytes[start..<min(start + chunk, bytes.count)]))
+            }
+        }
+        return hash.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
     package func verify(_ file: URL) throws {
@@ -32,6 +40,7 @@ package struct ModelAsset: Sendable {
     package func install(from download: URL, progress: @escaping @Sendable (Double) -> Void,
                          commit: @Sendable (URL) async throws -> Void) async throws {
         if (try? verify(url)) != nil { return }
+        try Task.checkCancellation()
         let session = URLSession(configuration: .ephemeral)
         defer { session.invalidateAndCancel() }
         let observer = DownloadProgress(total: downloadBytes, report: progress)

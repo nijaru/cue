@@ -80,7 +80,7 @@ public enum Transcription {
     public static func transcribe(file: URL, model: SpeechModel = .selected,
                                   language: String? = nil) async throws -> String {
         guard model.installed else { throw CueError.missingModel }
-        return try await recognize(decode(file), model: model, language: language)
+        return try await recognize(decode(file)[...], model: model, language: language)
     }
 
     /// Input is mono, 16 kHz floating-point PCM. Don't trim imported files.
@@ -93,18 +93,17 @@ public enum Transcription {
     }
 
     /// Cut only sustained near-silence at the edges, retaining 200 ms of context.
-    static func trimEdges(_ samples: [Float]) -> [Float] {
+    static func trimEdges(_ samples: [Float]) -> ArraySlice<Float> {
         let pad = 3_200
         guard samples.count > pad * 2,
               let first = samples.firstIndex(where: { abs($0) >= 0.001 }),
-              let last = samples.lastIndex(where: { abs($0) >= 0.001 }) else { return samples }
+              let last = samples.lastIndex(where: { abs($0) >= 0.001 }) else { return samples[...] }
         let start = max(0, first - pad)
         let end = min(samples.count, last + pad + 1)
-        guard start > 0 || end < samples.count else { return samples }
-        return Array(samples[start..<end])
+        return samples[start..<end]
     }
 
-    private static func recognize(_ samples: [Float], model: SpeechModel, language: String?) async throws -> String {
+    private static func recognize(_ samples: ArraySlice<Float>, model: SpeechModel, language: String?) async throws -> String {
         if let language, !model.languageCodes.contains(language) { throw CueError.unsupportedLanguage }
         return try await RecognizerPool.shared.withRecognizer(model) { recognize in
             let text = try await recognize(samples, language)

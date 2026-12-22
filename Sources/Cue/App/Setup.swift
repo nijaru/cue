@@ -189,7 +189,7 @@ final class Setup: NSObject {
         if available != models { models = available }
         let installed = available.filter(\.installed)
         if installed != installedModels { installedModels = installed }
-        let model = SpeechModel.selected
+        let model = SpeechModel.selected(from: available)
         var next = SetupStatus(
             microphone: AVCaptureDevice.authorizationStatus(for: .audio) == .authorized,
             accessibility: AXIsProcessTrusted(),

@@ -75,14 +75,27 @@ struct RecognizerPoolTests {
         }
         var events = started.stream.makeAsyncIterator()
         _ = await events.next()
-        let shutdown = Task { await pool.shutdown() }
         let pending = Task { try await pool.withRecognizer(.full) { _ in } }
+        while await pool.queuedCount == 0 { await Task.yield() }
+        let shutdown = Task { await pool.shutdown() }
         await #expect(throws: CancellationError.self) { try await pending.value }
         unblock.continuation.finish()
         #expect(try await running.value == "nano")
         await shutdown.value
         await #expect(throws: CancellationError.self) { try await pool.withRecognizer(.nano) { _ in } }
         #expect(loader.loads == [.nano])
+    }
+
+    @Test func unrelatedLibraryChangesKeepTheResidentModel() async throws {
+        let loader = Loader()
+        let pool = RecognizerPool(load: loader.load)
+        try await pool.withRecognizer(.nano) { _ in }
+        try await pool.modifyLibrary(changing: SpeechModel.full.url) {}
+        try await pool.withRecognizer(.nano) { _ in }
+        #expect(loader.loads == [.nano])
+        try await pool.modifyLibrary(changing: SpeechModel.nano.url) {}
+        try await pool.withRecognizer(.nano) { _ in }
+        #expect(loader.loads == [.nano, .nano])
     }
 
     @Test func pressureDuringInferenceWaitsForRelease() async throws {
@@ -126,8 +139,8 @@ struct RecognizerPoolTests {
         let quiet = [Float](repeating: 0.0002, count: 16_000)
         let speech: [Float] = [-0.002] + quiet + [0.001]
         let result = Transcription.trimEdges(quiet + speech + quiet)
-        #expect(result == Array(quiet.prefix(3200)) + speech + Array(quiet.prefix(3200)))
-        #expect(Transcription.trimEdges(speech) == speech)
+        #expect(Array(result) == Array(quiet.prefix(3200)) + speech + Array(quiet.prefix(3200)))
+        #expect(Transcription.trimEdges(speech) == speech[...])
         #expect(Transcription.trimEdges([]).isEmpty)
     }
 }

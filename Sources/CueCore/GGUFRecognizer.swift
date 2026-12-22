@@ -46,7 +46,7 @@ actor GGUFRecognizer {
         }
     }
 
-    private func run(_ samples: [Float], language: String?) throws -> String {
+    private func run(_ samples: ArraySlice<Float>, language: String?) throws -> String {
         try Task.checkCancellation()
         guard let count = Int32(exactly: samples.count), count > 0 else { throw CueError.invalidAudio }
         var params = transcribe_run_params()
@@ -55,7 +55,7 @@ actor GGUFRecognizer {
         let handle = session.handle
         let status = (language ?? "").withCString { code in
             params.language = language == nil ? nil : code
-            return transcribe_run(handle, samples, count, &params)
+            return samples.withUnsafeBufferPointer { transcribe_run(handle, $0.baseAddress, count, &params) }
         }
         try Task.checkCancellation()
         try Self.check(status)

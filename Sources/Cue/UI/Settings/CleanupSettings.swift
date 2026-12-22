@@ -7,13 +7,16 @@ final class CleanupSettings {
     private(set) var selected: CleanupModel
     var installed: Bool { selected.asset.installed }
 
-    init() {
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         let models = [CleanupModel.emberon] + CleanupModel.imports()
-        let id = UserDefaults.standard.string(forKey: "cleanupModel")
+        let id = defaults.string(forKey: "cleanupModel")
         let selected = models.first { $0.id == id } ?? .emberon
         self.models = models
         self.selected = selected
-        enabled = UserDefaults.standard.bool(forKey: "cleanupEnabled") && selected.asset.installed
+        enabled = defaults.bool(forKey: "cleanupEnabled") && selected.asset.installed
             && (id == nil || selected.id == id)
     }
 
@@ -31,7 +34,7 @@ final class CleanupSettings {
         guard task == nil else { return }
         error = nil
         selected = model
-        UserDefaults.standard.set(model.id, forKey: "cleanupModel")
+        defaults.set(model.id, forKey: "cleanupModel")
         if !installed { save(false) }
         Task { await Cleanup.shared.release() }
     }
@@ -82,8 +85,9 @@ final class CleanupSettings {
     }
 
     private func save(_ value: Bool) {
+        if value { defaults.set(selected.id, forKey: "cleanupModel") }
         enabled = value
-        UserDefaults.standard.set(value, forKey: "cleanupEnabled")
+        defaults.set(value, forKey: "cleanupEnabled")
     }
 
     private func finish() {

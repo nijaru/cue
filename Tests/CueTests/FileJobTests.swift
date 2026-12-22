@@ -20,6 +20,13 @@ struct FileJobTests {
         #expect(job.phase == .result("complete"))
     }
 
+    @Test func corruptCatalogModelRequiresDownloadConsent() async {
+        let job = FileJob(model: .nano)
+        job.start(.transcribe)
+        await job.run(.transcribe) { _ in throw CueError.invalidDownload("nano.gguf") }
+        #expect(job.phase == .needsModel)
+    }
+
     @Test func cancellationDiscardsLateCompletionAndProgress() async {
         let job = FileJob(model: .nano)
         job.start(.download)

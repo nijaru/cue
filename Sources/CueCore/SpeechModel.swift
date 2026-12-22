@@ -14,11 +14,13 @@ public struct SpeechModel: Hashable, Sendable {
     @TaskLocal static var root = URL.applicationSupportDirectory.appending(path: "Cue/Models", directoryHint: .isDirectory)
     private static var preference: URL { root.appending(path: "selected") }
     public static var available: [Self] { catalog + imports }
-    public static var selected: Self {
+    public static var selected: Self { selected(from: nil) }
+
+    package static func selected(from models: [Self]?) -> Self {
         let id = try? String(contentsOf: preference, encoding: .utf8)
         if let model = catalog.first(where: { $0.rawValue == id }) { return model }
-        let local = imports
-        return local.first { $0.rawValue == id } ?? catalog.first(where: \.installed) ?? local.first ?? .nano
+        let candidates = models ?? available
+        return candidates.first { $0.rawValue == id } ?? candidates.first(where: \.installed) ?? .nano
     }
 
     public var imported: Bool { download == nil }
@@ -45,7 +47,7 @@ public struct SpeechModel: Hashable, Sendable {
     }
 
     public func remove() async throws {
-        try await RecognizerPool.shared.modifyLibrary {
+        try await RecognizerPool.shared.modifyLibrary(changing: url) {
             let fm = FileManager.default
             let selected = Self.selected == self
             guard stored else { throw CueError.missingModel }
@@ -59,7 +61,7 @@ public struct SpeechModel: Hashable, Sendable {
     public func install(progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws {
         guard let download else { throw CueError.unsupportedModel }
         try await asset.install(from: download, progress: progress) { temp in
-            try await RecognizerPool.shared.modifyLibrary { try asset.publish(temp) }
+            try await RecognizerPool.shared.modifyLibrary(changing: url) { try asset.publish(temp) }
         }
     }
 }

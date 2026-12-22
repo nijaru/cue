@@ -1,6 +1,6 @@
 import Foundation
 
-typealias Recognizer = @Sendable ([Float], String?) async throws -> String
+typealias Recognizer = @Sendable (ArraySlice<Float>, String?) async throws -> String
 
 /// One resident recognizer per process. Keep inference and model changes exclusive
 /// even across awaits: Model loading and prediction can outlive cancellation.
@@ -19,6 +19,7 @@ actor RecognizerPool {
     private var busy = false
     private var stopping = false
     private var shutdownWaiters: [CheckedContinuation<Void, Never>] = []
+    var queuedCount: Int { waiters.count }
     private var waiters: [(id: UUID, continuation: CheckedContinuation<Void, any Error>)] = []
     private var expiry: Task<Void, Never>?
     private var releaseWhenIdle = false
@@ -45,11 +46,12 @@ actor RecognizerPool {
     }
 
     // Do not load a candidate alongside a resident model or delete files during inference.
-    func modifyLibrary<T: Sendable>(_ action: @Sendable () async throws -> T) async throws -> T {
+    func modifyLibrary<T: Sendable>(changing url: URL? = nil, _ action: @Sendable () async throws -> T) async throws -> T {
         try await acquire()
         defer { finish() }
         try Task.checkCancellation()
-        resident = nil
+        // Imports load a candidate; ordinary file changes only affect their own model.
+        if url == nil || resident?.url == url { resident = nil }
         return try await action()
     }
 
@@ -62,6 +64,11 @@ actor RecognizerPool {
                 try await withCheckedThrowingContinuation { waiters.append((id, $0)) }
             } onCancel: {
                 Task { await self.cancelWaiter(id) }
+            }
+            // finish() transferred ownership before this task resumed.
+            if stopping {
+                finish()
+                throw CancellationError()
             }
         }
         busy = true

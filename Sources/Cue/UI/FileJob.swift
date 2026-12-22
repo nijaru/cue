@@ -10,7 +10,7 @@ final class FileJob {
         case needsModel, running(Step), result(String), failed(String, retry: Step)
     }
 
-    let model: SpeechModel
+    private(set) var model: SpeechModel
     let language: String?
     private(set) var phase: Phase
     private(set) var progress = 0.0
@@ -19,12 +19,17 @@ final class FileJob {
     init(model: SpeechModel = .selected) {
         self.model = model
         language = model.dictationLanguage
-        phase = model.installed || model.imported ? .running(.transcribe) : .needsModel
+        phase = model.installed ? .running(.transcribe) : .needsModel
     }
 
     func start(_ step: Step) {
         attempt += 1
         progress = 0
+        if step == .transcribe, model.imported {
+            guard let restored = SpeechModel.available.first(where: { $0.rawValue == model.rawValue }),
+                  restored.installed else { phase = .needsModel; return }
+            model = restored
+        }
         phase = .running(step)
     }
 
@@ -41,8 +46,9 @@ final class FileJob {
                     self.progress = max(self.progress, min(1, fraction))
                 }
             }
-        } catch CueError.missingModel where step == .transcribe {
-            next = model.imported ? .failed("Import this model again in Settings → Models.", retry: step) : .needsModel
+        } catch CueError.missingModel where step == .transcribe,
+                CueError.invalidDownload where step == .transcribe {
+            next = .needsModel
         } catch {
             next = .failed(error.localizedDescription, retry: step)
         }

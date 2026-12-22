@@ -31,12 +31,13 @@ extension Cleanup {
         try Task.checkCancellation()
         let fm = FileManager.default
         let invalid = CueError.engine("Choose a compatible ChatML GGUF cleanup model.")
-        guard file.isFileURL, file.pathExtension.lowercased() == "gguf",
-              try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { throw invalid }
+        guard file.isFileURL, file.pathExtension.lowercased() == "gguf" else { throw invalid }
+        let source = file.resolvingSymlinksInPath()
+        guard try source.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { throw invalid }
         try fm.createDirectory(at: root, withIntermediateDirectories: true)
         let stage = root.appending(path: UUID().uuidString + ".gguf")
         defer { try? fm.removeItem(at: stage) }
-        try fm.copyItem(at: file.resolvingSymlinksInPath(), to: stage)
+        try fm.copyItem(at: source, to: stage)
         try Task.checkCancellation()
         guard let size = try stage.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > 0 else { throw invalid }
         let digest = try ModelAsset.digest(stage)
