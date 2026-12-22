@@ -5,7 +5,7 @@ Cue is a macOS menu bar app for offline dictation and audio file transcription. 
 ## Features
 
 - Hands-free and hold-to-talk dictation with a customizable global shortcut.
-- Automatic insertion at the cursor, with **Copy Last** and **Paste Last** in the menu bar.
+- **Copy Last** and **Paste Last** to reuse the most recent dictation.
 - Optional filler removal and punctuation cleanup with [Emberon-2](https://huggingface.co/PromethicLabs/Emberon-2) or a compatible ChatML GGUF model.
 - Audio file transcription from the menu bar or command line.
 
