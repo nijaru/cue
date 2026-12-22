@@ -11,15 +11,15 @@ import Testing
     await #expect(throws: CueError.invalidAudio) { try await Transcription.transcribe(samples: []) }
 }
 
-@Test func activityRejectsSteadyNoiseAndClicksButKeepsQuietBursts() throws {
+@Test func speechDetectorRejectsHumClicksAndToneBursts() throws {
     var room = (0..<32_000).map { 0.005 * sin(Float($0) * (2 * .pi * 60 / 16_000)) }
     for i in stride(from: 1000, to: room.count, by: 4000) { room[i] += 0.2 }
-    #expect(try !Transcription.hasActivity(Transcription.prepare(room[...])))
+    #expect(try !SpeechDetector.containsSpeech(Transcription.prepare(room[...])))
     var correction = [Float](repeating: 0, count: 8000)
     correction[2400] = 0.5
-    #expect(try !Transcription.hasActivity(Transcription.prepare(correction[...])))
+    #expect(try !SpeechDetector.containsSpeech(Transcription.prepare(correction[...])))
     for i in 3200..<4800 { correction[i] = 0.002 * sin(Float(i) * 0.1) }
-    #expect(try Transcription.hasActivity(Transcription.prepare(correction[...])))
+    #expect(try !SpeechDetector.containsSpeech(Transcription.prepare(correction[...])))
 }
 
 @Test func steadyOffsetSkipsRecognition() async throws {

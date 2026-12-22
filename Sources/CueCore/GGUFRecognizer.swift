@@ -18,7 +18,7 @@ actor GGUFRecognizer {
         deinit { transcribe_session_free(handle) }
     }
 
-    private static let initialize: transcribe_status = {
+    static let initialize: transcribe_status = {
         transcribe_log_set({ _, _, _ in }, nil)
         return transcribe_init_backends_default()
     }()
@@ -63,7 +63,7 @@ actor GGUFRecognizer {
         return String(cString: text)
     }
 
-    private static func check(_ status: transcribe_status) throws {
+    static func check(_ status: transcribe_status) throws {
         switch status {
         case TRANSCRIBE_OK: return
         case TRANSCRIBE_ERR_ABORTED: throw CancellationError()

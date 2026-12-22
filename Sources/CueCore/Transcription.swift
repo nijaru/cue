@@ -132,33 +132,12 @@ public enum Transcription {
         return output
     }
 
-    /// Look for a sustained rise above this take's noise floor, not a single loud sample.
-    /// Use the untrimmed take so quiet speech has its original background for comparison.
-    static func hasActivity(_ samples: ArraySlice<Float>) throws -> Bool {
-        let frame = 320 // 20 ms at 16 kHz
-        var levels: [Float] = []
-        for start in stride(from: samples.startIndex, through: samples.endIndex - frame, by: frame) {
-            if levels.count.isMultiple(of: 1024) { try Task.checkCancellation() }
-            levels.append(vDSP.rootMeanSquare(samples[start..<(start + frame)]))
-        }
-        guard levels.count >= 3 else { return false }
-        // Ignore filter tails in otherwise digital silence. Use the quietest fifth
-        // as the baseline so a single dropout doesn't set the threshold.
-        let threshold = max(0.0001, levels.sorted()[levels.count / 5] * 1.5)
-        var consecutive = 0
-        for level in levels {
-            consecutive = level > threshold ? consecutive + 1 : 0
-            if consecutive == 3 { return true }
-        }
-        return false
-    }
-
     private static func recognize(_ samples: ArraySlice<Float>, model: SpeechModel, language: String?,
                                   dictation: Bool = false) async throws -> String {
         if let language, !model.languageCodes.contains(language) { throw CueError.unsupportedLanguage }
         let prepared = try prepare(samples)
         guard !silent(prepared) else { return "" }
-        if dictation, try !hasActivity(prepared) { return "" }
+        if dictation, try !SpeechDetector.containsSpeech(prepared) { return "" }
         let audio = dictation ? trimEdges(prepared) : prepared
         return try await RecognizerPool.shared.withRecognizer(model) { recognize in
             let text = try await recognize(audio, language)

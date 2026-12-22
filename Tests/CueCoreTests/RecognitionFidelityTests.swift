@@ -52,6 +52,11 @@ private func exercise(_ model: SpeechModel) async throws {
         seed = seed &* 1_664_525 &+ 1_013_904_223
         return Float(Int32(bitPattern: seed)) / Float(Int32.max) * 0.005
     }
+    #expect(try !SpeechDetector.containsSpeech(Transcription.prepare(noise[...])))
+    for word in ["Okay.", "Oh.", "Ooh."] {
+        let spoken = try await speak(word)
+        #expect(try SpeechDetector.containsSpeech(Transcription.prepare(spoken[...])), "Missed \(word)")
+    }
     // A speech detector can miss an entire short, quiet correction.
     let correction = try await speak("No.").map { $0 * 0.015 }
     #expect(try await words(correction) == ["no"])

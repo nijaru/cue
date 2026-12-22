@@ -26,7 +26,7 @@ ditto -c -k --keepParent --norsrc "$app" "$stage/$archive"
 ditto -x -k "$stage/$archive" "$stage/check"
 check="$stage/check/Cue.app"
 codesign --verify --deep --strict "$check"
-for resource in Signal.svg AppIcon.icns; do
+for resource in Signal.svg AppIcon.icns silero-vad-v6.2-F32.gguf; do
     cmp "Resources/$resource" "$check/Contents/Resources/$resource"
 done
 ln -s "$PWD/$check/Contents/Helpers/cue" "$stage/check/cue"

@@ -40,10 +40,10 @@ if plutil -extract SUFeedURL raw "$app/Contents/Info.plist" >/dev/null 2>&1; the
     echo 'Source builds must not include an update feed.' >&2
     exit 1
 fi
-cp Resources/AppIcon.icns Resources/Signal.svg "$app/Contents/Resources/"
+cp Resources/AppIcon.icns Resources/Signal.svg Resources/silero-vad-v6.2-F32.gguf "$app/Contents/Resources/"
 licenses="$app/Contents/Resources/Licenses"
 mkdir -p "$licenses/transcribe.cpp"
-cp LICENSE Resources/llama-LICENSE "$licenses/"
+cp LICENSE Resources/llama-LICENSE Resources/silero-vad-LICENSE "$licenses/"
 cp .build/checkouts/FloatingPermissions/LICENSE "$licenses/FloatingPermissions-LICENSE"
 cp .build/artifacts/*/Sparkle/LICENSE "$licenses/Sparkle-LICENSE"
 cp .build/artifacts/*/CTranscribe/TranscribeCpp.xcframework/LICENSE* "$licenses/transcribe.cpp/"
