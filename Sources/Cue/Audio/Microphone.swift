@@ -1,3 +1,4 @@
+import Accelerate
 import AVFoundation
 import CoreAudio
 import CueCore
@@ -13,12 +14,13 @@ final class Recording: Sendable {
     /// Twenty 40 ms peaks, aligned to the audio clock rather than UI redraws.
     var waveform: [Double] {
         let width = 640
-        let recent = samples.withLock { Array($0.suffix(20 * width)) }
-        return (0..<20).map { index in
-            let end = recent.count - (19 - index) * width
-            guard end > 0 else { return 0 }
-            let peak = recent[max(0, end - width)..<end].reduce(Float.zero) { max($0, abs($1)) }
-            return min(1, sqrt(Double(peak)))
+        return samples.withLock { audio in
+            (0..<20).map { index in
+                let end = audio.count - (19 - index) * width
+                guard end > 0 else { return 0 }
+                let peak = vDSP.maximumMagnitude(audio[max(0, end - width)..<end])
+                return min(1, sqrt(Double(peak)))
+            }
         }
     }
     let end = AsyncThrowingStream<Void, Error>.makeStream()

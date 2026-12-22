@@ -40,6 +40,17 @@ struct ShortcutMonitorTests {
         live.send(.cancel)
     }
 
+    @Test func combinationOwnsRepeatsAndReleaseWithoutLosingHoldEnd() throws {
+        let binding = try #require(ShortcutBinding.combination(key: kVK_Space, flags: [.maskAlternate, .maskShift], characters: " "))
+        let monitor = ShortcutMonitor(dictation: live, binding: binding, runLoop: nil)
+        #expect(monitor.receive(.keyDown, code: kVK_Space, flags: [.maskAlternate, .maskShift], at: 0))
+        #expect(live.session.expectsDown)
+        #expect(monitor.receive(.keyDown, code: kVK_Space, flags: [], at: 0.1, repeated: true))
+        #expect(monitor.receive(.keyUp, code: kVK_Space, flags: [], at: 0.2))
+        #expect(!live.session.expectsDown)
+        #expect(!monitor.receive(.keyDown, code: kVK_Space, flags: [], at: 0.3))
+    }
+
     @Test func escapeOwnsOnlyItsPress() {
         #expect(!monitor.receive(.keyDown, code: kVK_Escape, flags: [], at: 0))
         live.send(.toggle)

@@ -4,7 +4,7 @@ import Carbon.HIToolbox
 @MainActor
 final class ShortcutMonitor: NSObject {
     private let dictation: LiveDictation
-    private var binding: ShortcutBinding? = .standard
+    private var binding: ShortcutBinding?
     private(set) var filtering = false
     private var claimed = Set<Int>()
     var enabled: Bool {
@@ -17,13 +17,14 @@ final class ShortcutMonitor: NSObject {
     private let runLoop: RunLoop?
     private let isDown: (ShortcutBinding) -> Bool
 
-    init(dictation: LiveDictation, runLoop: RunLoop? = .main,
+    init(dictation: LiveDictation, binding: ShortcutBinding? = .standard, runLoop: RunLoop? = .main,
          isDown: @escaping (ShortcutBinding) -> Bool = { binding in
         binding.modifierIsDown(CGEventSource.flagsState(.combinedSessionState),
                                hardware: CGEventSource.flagsState(.hidSystemState))
             ?? CGEventSource.keyState(.combinedSessionState, key: CGKeyCode(binding.key))
     }) {
         self.dictation = dictation
+        self.binding = binding
         self.runLoop = runLoop
         self.isDown = isDown
         super.init()
@@ -101,7 +102,8 @@ final class ShortcutMonitor: NSObject {
     @discardableResult
     func receive(_ type: CGEventType, code: Int, flags: CGEventFlags, at time: Double,
                  filtering: Bool = true, repeated: Bool = false) -> Bool {
-        if type == .keyUp && claimed.remove(code) != nil { return true }
+        let consumedRelease = type == .keyUp && claimed.remove(code) != nil
+        // A shortcut release must still reach the gesture state machine.
         if type == .keyDown {
             if repeated { return claimed.contains(code) }
             claimed.remove(code)
@@ -120,12 +122,14 @@ final class ShortcutMonitor: NSObject {
             }
         }
         guard let input = binding?.input(type: type, code: code, flags: flags,
-                                         pressed: dictation.session.expectsDown) else { return false }
+                                         pressed: dictation.session.expectsDown) else { return consumedRelease }
         if (type == .keyDown && input != .down) || (input == .pointer && type != .scrollWheel) {
             interruptInsertion()
         }
+        let consume = filtering && type == .keyDown && input == .down
+        if consume { claimed.insert(code) }
         send(input, at: time)
-        return false
+        return consume || consumedRelease
     }
 
     private func send(_ input: Shortcut.Input, at time: Double) {

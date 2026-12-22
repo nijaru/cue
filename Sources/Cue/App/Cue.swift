@@ -120,11 +120,8 @@ private struct CueMenu: View {
     }
 
     private var activeMicrophoneName: String {
-        guard !microphoneUID.isEmpty,
-              let device = setup.microphones.first(where: { $0.uniqueID == microphoneUID }) else {
-            return "Automatic"
-        }
-        return device.localizedName
+        guard !microphoneUID.isEmpty else { return "Automatic" }
+        return setup.microphones.first { $0.uniqueID == microphoneUID }?.localizedName ?? "Unavailable"
     }
 
     private var startLabel: String {

@@ -14,7 +14,7 @@ final class LiveDictation {
     var waveform: [Double] { take?.waveform ?? [] }
     @ObservationIgnored private(set) var work: Task<Void, Never>?
     // Keep the teardown barrier even when discard detaches the UI from a take.
-    @ObservationIgnored private var capturing: Task<Void, Never>?
+    @ObservationIgnored private var capturing: (id: UUID, task: Task<Void, Never>)?
     @ObservationIgnored private var take: Recording?
     private let insertion: TextInsertion
     private let record: @Sendable (Recording) async throws -> [Float]
@@ -83,11 +83,12 @@ final class LiveDictation {
             if recognize == nil {
                 Task(priority: .utility) { try? await Transcription.prewarm(model) }
             }
-            work = Task { [capturing] in
-                await capturing?.value
+            let task = Task { [previous = capturing?.task] in
+                await previous?.value
                 await run(take, id: id, target: target, model: model, language: language, clean: clean)
             }
-            capturing = work
+            work = task
+            capturing = (id, task)
         case .processing:
             // A quick release must not open a microphone after the gesture ends.
             // The audio queue can beat the main-actor readiness notification.
@@ -136,8 +137,8 @@ final class LiveDictation {
                 work = nil
             }
         } catch {
+            if capturing?.id == id { capturing = nil }
             guard !Task.isCancelled else { return }
-            capturing = nil
             send(.cancel)
             message = error.localizedDescription
         }

@@ -108,6 +108,7 @@ private struct DictationIndicator: View {
     let dictation: LiveDictation
     let hover: PanelHover
     @State private var slow = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
     private var expanded: Bool { hover.isHovering || voiceOver }
@@ -117,7 +118,7 @@ private struct DictationIndicator: View {
             switch dictation.session.phase {
             case .recording(let id):
                 if dictation.ready {
-                    TimelineView(.periodic(from: .now, by: 0.04)) { _ in
+                    TimelineView(.periodic(from: .now, by: reduceMotion ? 0.2 : 0.04)) { _ in
                         MeterPill(
                             state: .recording(dictation.waveform),
                             expanded: expanded,
