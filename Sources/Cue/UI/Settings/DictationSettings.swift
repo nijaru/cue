@@ -111,7 +111,6 @@ struct DictationSettings: View {
                 if setup.status.microphone {
                     MicrophonePicker(devices: setup.microphones)
                         .help("Automatic avoids Bluetooth microphones to preserve headphone audio quality.")
-                    MicrophoneModeRow(recording: setup.dictation.ready)
                 }
                 FeedbackSettings(recording: setup.dictation.ready)
             }
@@ -198,33 +197,6 @@ struct DictationSettings: View {
                     .fixedSize()
                     .accessibilityLabel(settings ? "Open \(name) settings" : "Allow \(name)")
             }
-        }
-    }
-}
-
-private struct MicrophoneModeRow: View {
-    let recording: Bool
-
-    var body: some View {
-        LabeledContent("Mic Mode") {
-            TimelineView(.periodic(from: .now, by: 1)) { _ in
-                let mode = recording ? AVCaptureDevice.activeMicrophoneMode : AVCaptureDevice.preferredMicrophoneMode
-                Text(name(mode)).foregroundStyle(.secondary)
-            }
-            Button("Change…") {
-                AVCaptureDevice.showSystemUserInterface(.microphoneModes)
-            }
-            .disabled(!recording)
-            .help("Change mic mode while recording.")
-        }
-    }
-
-    private func name(_ mode: AVCaptureDevice.MicrophoneMode) -> String {
-        switch mode {
-        case .standard: "Standard"
-        case .voiceIsolation: "Voice Isolation"
-        case .wideSpectrum: "Wide Spectrum"
-        @unknown default: "Unknown"
         }
     }
 }
