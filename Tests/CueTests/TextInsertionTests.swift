@@ -154,12 +154,20 @@ struct TextInsertionTests {
         #expect(insertion.insert("read", into: insertion.target()) { Issue.record("False timeout") } == nil)
         #expect(insertion.insert("too soon", into: insertion.target()) != nil)
         let owner = f.board.changeCount
-        while f.board.changeCount == owner { try await Task.sleep(for: .milliseconds(50)) }
+        let deadline = ContinuousClock.now + .seconds(5)
+        while f.board.changeCount == owner, .now < deadline {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        try #require(f.board.changeCount != owner, "Clipboard was not restored")
         #expect(f.board.string(forType: .string) == "before")
         f.reads = false
-        let timeout = AsyncStream<Void>.makeStream()
-        #expect(insertion.insert("missed", into: insertion.target()) { timeout.continuation.finish() } == nil)
-        for await _ in timeout.stream {}
+        var unread = false
+        try #require(insertion.insert("missed", into: insertion.target()) { unread = true } == nil)
+        let unreadDeadline = ContinuousClock.now + .seconds(5)
+        while !unread, .now < unreadDeadline {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        try #require(unread, "Unread paste was not reported")
         #expect(f.board.string(forType: .string) == "missed")
         #expect(f.attempts == 2)
     }
