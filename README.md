@@ -1,19 +1,24 @@
 # Cue
 
-Cue is a macOS menu bar app for offline dictation and audio file transcription. Requires Apple Silicon and macOS 15 or later.
+Cue is a macOS menu bar app for dictation and audio file transcription. All processing runs locally, without an account.
 
 ## Features
 
-- Hands-free and hold-to-talk dictation with a customizable global shortcut.
-- **Copy Last** and **Paste Last** to reuse the most recent dictation.
-- Optional filler removal and punctuation cleanup with [Emberon-2](https://huggingface.co/PromethicLabs/Emberon-2) or a compatible ChatML GGUF model.
-- Audio file transcription from the menu bar or command line.
+- Push-to-talk and toggle dictation with a customizable global shortcut.
+- Multilingual transcription with automatic language detection.
+- Optional filler removal and punctuation cleanup with [Emberon-2](https://huggingface.co/PromethicLabs/Emberon-2).
+- Import compatible GGUF models for transcription and cleanup.
+- Transcribe audio files from the menu bar or command line.
 
-By default, double-tap right ⌘ to start dictation and tap once to stop. The global shortcut and automatic insertion require Accessibility access.
+## Installation
+
+Requires macOS 15 or later on Apple Silicon.
+
+[Build from source](DEVELOPMENT.md#building-cue) · [GitHub Releases](https://github.com/nijaru/cue/releases)
 
 ## Models
 
-The app and CLI share downloaded and imported models. All three built-in models detect the spoken language automatically. The Cohere models also support explicit language selection.
+The app and CLI share models. Both Cohere models also support explicit language selection.
 
 | Model | CLI name | Download |
 | --- | --- | ---: |
@@ -31,10 +36,6 @@ cue transcribe --model nano recording.m4a > transcript.txt
 ```
 
 Omit `--model` to use the model selected in the app.
-
-## Development
-
-See [Building Cue](DEVELOPMENT.md) for build, signing, and test instructions.
 
 ## License
 
