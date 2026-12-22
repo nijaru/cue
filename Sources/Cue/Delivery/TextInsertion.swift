@@ -32,9 +32,12 @@ final class TextInsertion {
 
         static let system = Clipboard(generation: { NSPasteboard.general.changeCount }, copy: { text, expected in
             let board = NSPasteboard.general
-            guard board.changeCount == expected, !IsSecureEventInputEnabled() else { return nil }
+            // Stage the payload before relinquishing the previous clipboard.
+            let item = NSPasteboardItem()
+            guard item.setString(text, forType: .string),
+                  board.changeCount == expected, !IsSecureEventInputEnabled() else { return nil }
             let token = board.prepareForNewContents(with: .currentHostOnly)
-            guard board.setString(text, forType: .string), board.changeCount == token else { return nil }
+            guard board.changeCount == token, board.writeObjects([item]), board.changeCount == token else { return nil }
             return token
         })
     }
@@ -162,6 +165,22 @@ final class TextInsertion {
         text.rangeOfCharacter(from: CharacterSet.controlCharacters.union(.newlines)) == nil
     }
 
+    // A web editor may acknowledge AXSelectedText without updating page state.
+    // Choose Paste before writing, never as a retry after an ambiguous write.
+    static func usePaste(bundle: String?, hasSelectionRange: Bool, parentRole: () -> String?) -> Bool {
+        // Keep Brave on Paste even when AX exposes no web ancestry.
+        if !hasSelectionRange || bundle == "com.brave.Browser"
+            || bundle == "com.brave.Browser.beta" || bundle == "com.brave.Browser.nightly" { return true }
+        for _ in 0..<24 {
+            switch parentRole() {
+            case "AXWebArea": return true
+            case kAXWindowRole, kAXApplicationRole, nil: return false
+            default: continue
+            }
+        }
+        return false
+    }
+
     private static func systemFocus() -> Focus {
         guard !IsSecureEventInputEnabled() else { return Focus(secure: true) }
         guard AXIsProcessTrusted(), let front = NSWorkspace.shared.frontmostApplication,
@@ -185,19 +204,31 @@ final class TextInsertion {
         guard terminal || supports(role: role, subrole: subrole as? String, secureInput: false),
               NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return Focus() }
 
+        let range = terminal ? nil : selection(in: element)
+
         func stillFocused() -> Bool {
             guard let current = child(app, kAXFocusedUIElementAttribute), CFEqual(current, element),
                   !IsSecureEventInputEnabled(), NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
             else { return false }
-            return true
+            if terminal { return true }
+            let currentRange = selection(in: element)
+            return range?.location == currentRange?.location && range?.length == currentRange?.length
         }
 
         return Focus(editor: Editor(pid: pid, identity: element, replaceSelection: { text in
-            if terminal { return .unsupported }
             let selected = kAXSelectedTextAttribute as CFString
             var writable = DarwinBoolean(false)
-            guard AXUIElementIsAttributeSettable(element, selected, &writable) == .success,
+            guard !terminal, AXUIElementIsAttributeSettable(element, selected, &writable) == .success,
                   writable.boolValue else { return .unsupported }
+            var ancestor = element
+            let deadline = ContinuousClock.now + .milliseconds(80)
+            let pasteOnly = usePaste(bundle: front.bundleIdentifier, hasSelectionRange: range != nil) {
+                guard ContinuousClock.now < deadline, let parent = child(ancestor, kAXParentAttribute) else { return nil }
+                AXUIElementSetMessagingTimeout(parent, 0.05)
+                ancestor = parent
+                return attribute(parent, kAXRoleAttribute) as? String
+            }
+            if pasteOnly { return .unsupported }
             guard stillFocused() else { return .rejected }
             switch AXUIElementSetAttributeValue(element, selected, text as CFString) {
             case .success: return .inserted
@@ -205,11 +236,12 @@ final class TextInsertion {
             default: return .uncertain
             }
         }, paste: { generation in
+            guard stillFocused() else { return .rejected }
             guard let item = pasteItem(in: app) else { return .unsupported }
             guard stillFocused() else { return .rejected }
             guard NSPasteboard.general.changeCount == generation else { return .unsupported }
             return AXUIElementPerformAction(item, kAXPressAction as CFString) == .success ? .inserted : .uncertain
-        }, selection: terminal ? nil : selection(in: element)))
+        }, selection: range))
     }
 
     private static func selection(in element: AXUIElement) -> CFRange? {
@@ -248,21 +280,28 @@ final class TextInsertion {
 
     // Address the editor's own Paste command. Don't send global keys or Return.
     private static func pasteItem(in app: AXUIElement) -> AXUIElement? {
+        let deadline = ContinuousClock.now + .milliseconds(400)
+        func read(_ item: AXUIElement, _ key: String) -> CFTypeRef? {
+            guard ContinuousClock.now < deadline else { return nil }
+            AXUIElementSetMessagingTimeout(item, 0.1)
+            return attribute(item, key)
+        }
         func children(_ item: AXUIElement) -> [AXUIElement] {
-            attribute(item, kAXChildrenAttribute) as? [AXUIElement] ?? []
+            read(item, kAXChildrenAttribute) as? [AXUIElement] ?? []
         }
         guard let bar = child(app, kAXMenuBarAttribute) else { return nil }
         let menus = children(bar).compactMap { item -> (AXUIElement, String)? in
-            guard let title = attribute(item, kAXTitleAttribute) as? String,
+            guard let title = read(item, kAXTitleAttribute) as? String,
                   pasteTitles[title] != nil else { return nil }
             return (item, title)
         }
         guard menus.count == 1, let (edit, title) = menus.first,
               let menu = children(edit).first else { return nil }
         let items = children(menu)
-        let titles = items.map { attribute($0, kAXTitleAttribute) as? String }
+        let titles = items.map { read($0, kAXTitleAttribute) as? String }
         guard let index = pasteIndex(menu: title, items: titles),
-              attribute(items[index], kAXEnabledAttribute) as? Bool == true else { return nil }
+              read(items[index], kAXEnabledAttribute) as? Bool == true,
+              ContinuousClock.now < deadline else { return nil }
         return items[index]
     }
 }

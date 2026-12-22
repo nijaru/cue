@@ -193,6 +193,23 @@ struct TextInsertionTests {
         #expect(f.pastes.isEmpty)
     }
 
+    @Test func braveAndUnknownSelectionsAvoidDirectWrites() {
+        #expect(TextInsertion.usePaste(bundle: "com.brave.Browser", hasSelectionRange: true) { nil })
+        #expect(TextInsertion.usePaste(bundle: nil, hasSelectionRange: false) { nil })
+        #expect(!TextInsertion.usePaste(bundle: "com.apple.Notes", hasSelectionRange: true) { kAXWindowRole })
+    }
+
+    @Test func webContentUsesPasteRegardlessOfHostApplication() {
+        var roles = [kAXGroupRole, kAXScrollAreaRole, "AXWebArea", kAXWindowRole].makeIterator()
+        #expect(TextInsertion.usePaste(bundle: nil, hasSelectionRange: true) { roles.next() })
+        var visits = 0
+        #expect(!TextInsertion.usePaste(bundle: nil, hasSelectionRange: true) {
+            visits += 1
+            return kAXGroupRole
+        })
+        #expect(visits == 24)
+    }
+
     @Test func terminalFallbackIsNarrowAndNeverSubmits() {
         #expect(TextInsertion.terminalSurface(bundle: "com.superlogical.rex", role: kAXGroupRole))
         #expect(!TextInsertion.terminalSurface(bundle: "com.apple.finder", role: kAXGroupRole))
