@@ -138,9 +138,9 @@ struct RecognizerPoolTests {
     @Test func trimRetainsContextAndInternalPauses() {
         let quiet = [Float](repeating: 0.0002, count: 16_000)
         let speech: [Float] = [-0.002] + quiet + [0.001]
-        let result = Transcription.trimEdges(quiet + speech + quiet)
+        let result = Transcription.trimEdges((quiet + speech + quiet)[...])
         #expect(Array(result) == Array(quiet.prefix(3200)) + speech + Array(quiet.prefix(3200)))
-        #expect(Transcription.trimEdges(speech) == speech[...])
+        #expect(Transcription.trimEdges(speech[...]) == speech[...])
         #expect(Transcription.trimEdges([]).isEmpty)
     }
 }
