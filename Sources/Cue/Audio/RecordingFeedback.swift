@@ -65,12 +65,15 @@ final class RecordingFeedback {
         self.pause = pause
     }
 
-    func start() {
+    func start(onStartSound: () -> Void = {}) {
         guard !active else { return }
         restore()
         let settings = preferences()
         active = true
-        if settings.startSound { play() }
+        if settings.startSound {
+            play()
+            onStartSound()
+        }
         guard settings.mode != .unchanged, settings.mode == .mute || settings.level < 1,
               let output = open(settings.mode), changes[output.id] == nil,
               let original = output.read(), original > 0, original <= 1 else { return }

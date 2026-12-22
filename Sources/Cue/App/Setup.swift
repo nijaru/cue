@@ -107,7 +107,11 @@ final class Setup: NSObject {
             Task { @MainActor in
                 guard let self else { return }
                 self.observeDictation()
-                if self.dictation.ready { self.feedback.start() } else { self.feedback.stop() }
+                if self.dictation.ready {
+                    self.feedback.start { self.dictation.markStartSound() }
+                } else {
+                    self.feedback.stop()
+                }
                 self.panel.update(self.dictation)
                 // Permission changes during a take defer tap replacement until idle.
                 if self.dictation.session.phase == .idle {

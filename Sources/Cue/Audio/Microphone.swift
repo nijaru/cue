@@ -11,14 +11,22 @@ final class Recording: Sendable {
 
     init(ready: @escaping @MainActor @Sendable () -> Void) { self.ready = ready }
 
+    @MainActor private var meterStart = 0
+
+    /// Ignore the cue and a short output latency allowance in the meter only.
+    /// Speech can overlap the cue, so keep every sample for recognition.
+    @MainActor func markStartSound() {
+        meterStart = samples.withLock { $0.count } + (ReadySound.durationMilliseconds + 40) * 16
+    }
+
     /// Twenty 40 ms peaks, aligned to the audio clock rather than UI redraws.
-    var waveform: [Double] {
+    @MainActor var waveform: [Double] {
         let width = 640
         return samples.withLock { audio in
             (0..<20).map { index in
                 let end = audio.count - (19 - index) * width
-                guard end > 0 else { return 0 }
-                let peak = vDSP.maximumMagnitude(audio[max(0, end - width)..<end])
+                guard end > meterStart else { return 0 }
+                let peak = vDSP.maximumMagnitude(audio[max(meterStart, end - width)..<end])
                 return min(1, sqrt(Double(peak)))
             }
         }

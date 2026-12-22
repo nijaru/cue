@@ -17,6 +17,18 @@ struct LiveDictationTests {
         #expect(take.waveform.allSatisfy { $0 == 0 })
     }
 
+    @Test func startSoundOnlyAffectsTheMeter() {
+        let take = Recording {}
+        take.samples.withLock { $0.append(0.1) }
+        take.markStartSound()
+        let cue = [Float](repeating: 1, count: 16 * (ReadySound.durationMilliseconds + 40))
+        take.samples.withLock { $0.append(contentsOf: cue) }
+        #expect(take.waveform.allSatisfy { $0 == 0 })
+        take.samples.withLock { $0.append(-0.25) }
+        #expect(take.waveform.last == 0.5)
+        #expect(take.samples.withLock { $0 } == [0.1] + cue + [-0.25])
+    }
+
     @Test func automaticInputAvoidsHeadsets() {
         let bluetooth = Int32(kAudioDeviceTransportTypeBluetooth)
         let le = Int32(kAudioDeviceTransportTypeBluetoothLE)

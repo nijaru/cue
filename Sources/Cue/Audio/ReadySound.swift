@@ -1,6 +1,7 @@
 import AppKit
 
 enum ReadySound {
+    static let durationMilliseconds = 90
     @MainActor private static let note: NSSound? = {
         let sound = NSSound(data: wave)
         sound?.volume = 0.35
@@ -15,7 +16,7 @@ enum ReadySound {
     // Rounded attack and a quiet octave that fades before the fundamental.
     static let wave: Data = {
         let rate = 24000
-        let frames = rate * 90 / 1000
+        let frames = rate * durationMilliseconds / 1000
         // Mono PCM WAV, little endian.
         var data = Data("RIFF".utf8)
         func append<T: FixedWidthInteger>(_ value: T) {

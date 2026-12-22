@@ -55,6 +55,8 @@ final class LiveDictation {
         send(.toggle)
     }
 
+    func markStartSound() { take?.markStartSound() }
+
     func clearMessage() { notice = nil }
 
     func interruptInsertion() { insertion.interrupt() }
