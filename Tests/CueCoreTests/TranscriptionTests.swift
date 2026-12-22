@@ -11,6 +11,25 @@ import Testing
     await #expect(throws: CueError.invalidAudio) { try await Transcription.transcribe(samples: []) }
 }
 
+@Test func steadyOffsetSkipsRecognition() async throws {
+    let offset = [Float](repeating: 0.03, count: 16_000)
+    #expect(try await Transcription.transcribe(samples: offset) == "")
+}
+
+@Test func audioPreparationLimitsRumbleAndGain() throws {
+    func peak(_ frequency: Float, _ amplitude: Float) throws -> Float {
+        let samples = (0..<16_000).map { amplitude * sin(Float($0) * (2 * .pi * frequency / 16_000)) }
+        let result = try Transcription.prepare(samples[100...])
+        #expect(result.indices == samples[100...].indices)
+        return result.suffix(8000).map(abs).max()!
+    }
+    #expect(try peak(20, 0.5) < 0.2)
+    #expect(try peak(1000, 0.5) > 0.49)
+    #expect(try (0.098...0.101).contains(peak(1000, 0.05)))
+    #expect(try peak(1000, 0.0008) < 0.001)
+    #expect(try peak(1000, 1.2) <= 1)
+}
+
 @Test func languageChoicesMatchDecoderControls() async {
     #expect(SpeechModel.nano.languageCodes.contains("en"))
     #expect(SpeechModel.nano.languageCodes.contains("ja"))

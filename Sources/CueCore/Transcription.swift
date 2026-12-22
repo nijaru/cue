@@ -103,10 +103,41 @@ public enum Transcription {
         return samples[start..<end]
     }
 
+    /// One continuous 80 Hz high-pass before windowing, then one gain for the whole take.
+    static func prepare(_ input: ArraySlice<Float>) throws -> ArraySlice<Float> {
+        try Task.checkCancellation()
+        guard var previous = input.first else { return input }
+        let k = tan(Float.pi * 80 / 16_000)
+        let scale = 1 / (1 + k)
+        let pole = (1 - k) * scale
+        var output = input
+        var filtered: Float = 0
+        for i in output.indices {
+            if i.isMultiple(of: 65_536) { try Task.checkCancellation() }
+            let sample = output[i]
+            filtered = scale * (sample - previous) + pole * filtered
+            output[i] = filtered
+            previous = sample
+        }
+
+        // Leave near-silence alone. Boost quiet peaks toward −12 dBFS by at most 6 dB.
+        let peak = vDSP.maximumMagnitude(output)
+        guard peak >= 0.01 else { return output }
+        // Don't compensate for rumble the filter just removed.
+        let reference = max(peak, vDSP.maximumMagnitude(input))
+        let gain = peak > 1 ? 1 / peak : min(2, max(1, 0.25 / reference))
+        if gain != 1 {
+            for i in output.indices { output[i] *= gain }
+        }
+        return output
+    }
+
     private static func recognize(_ samples: ArraySlice<Float>, model: SpeechModel, language: String?) async throws -> String {
         if let language, !model.languageCodes.contains(language) { throw CueError.unsupportedLanguage }
+        let prepared = try prepare(samples)
+        guard !silent(prepared) else { return "" }
         return try await RecognizerPool.shared.withRecognizer(model) { recognize in
-            let text = try await recognize(samples, language)
+            let text = try await recognize(prepared, language)
             try Task.checkCancellation()
             return text
         }
