@@ -28,26 +28,8 @@ struct SetupStatus: Equatable {
 @MainActor
 @Observable
 final class Setup: NSObject {
-    enum Page: String, CaseIterable, Identifiable {
+    enum Page: Hashable {
         case general, dictation, models
-
-        var id: Self { self }
-
-        var title: String {
-            switch self {
-            case .general: "General"
-            case .dictation: "Dictation"
-            case .models: "Models"
-            }
-        }
-
-        var symbol: String {
-            switch self {
-            case .general: "gearshape"
-            case .dictation: "waveform"
-            case .models: "square.stack.3d.up"
-            }
-        }
     }
 
     var page = Page.general

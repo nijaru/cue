@@ -5,8 +5,7 @@ enum CueColor {
     static let cueRed = Color(red: 1.0, green: 0.27, blue: 0.23)
 }
 
-struct CueAppIcon: View {
-    let size: CGFloat
+enum CueAppIcon {
     static let menuBar: NSImage = {
         guard let url = Bundle.main.url(forResource: "Signal", withExtension: "svg"),
               let mark = NSImage(contentsOf: url) else {
@@ -32,16 +31,6 @@ struct CueAppIcon: View {
     static let image = Bundle.main.url(forResource: "AppIcon", withExtension: "icns")
         .flatMap { NSImage(contentsOf: $0) }
 
-    var body: some View {
-        Group {
-            if let image = Self.image {
-                Image(nsImage: image).resizable()
-            } else {
-                Image(systemName: "waveform").resizable().scaledToFit()
-            }
-        }
-        .frame(width: size, height: size)
-    }
 }
 
 struct StatusBadge: View {

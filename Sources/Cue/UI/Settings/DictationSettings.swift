@@ -65,7 +65,7 @@ struct DictationSettings: View {
                 if setup.binding != nil {
                     Picker("Activation", selection: $activation) {
                         ForEach(Activation.allCases, id: \.self) { mode in
-                            Text(mode.rawValue).tag(mode)
+                            Text(mode.title).tag(mode)
                         }
                     }
                     .pickerStyle(.segmented)

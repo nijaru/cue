@@ -5,39 +5,19 @@ struct SettingsView: View {
     let presence: AppPresence
 
     var body: some View {
-        HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 2) {
-                ForEach(Setup.Page.allCases) { page in
-                    SidebarItem(
-                        page: page,
-                        selected: setup.page == page,
-                        showBadge: page == .dictation && setup.status.needsPermissions
-                    ) {
-                        setup.page = page
-                    }
-                }
-                Spacer()
+        TabView(selection: $setup.page) {
+            Tab("General", systemImage: "gearshape", value: Setup.Page.general) {
+                GeneralSettings(presence: presence, updates: setup.updates)
             }
-            .padding(10)
-            .frame(width: 164)
-            .frame(maxHeight: .infinity)
-            .background(.quaternary.opacity(0.35))
-
-            Divider()
-
-            Group {
-                switch setup.page {
-                case .general:
-                    GeneralSettings(presence: presence, updates: setup.updates)
-                case .dictation:
-                    DictationSettings(setup: setup)
-                case .models:
-                    ModelSettings(setup: setup)
-                }
+            Tab("Dictation", systemImage: "waveform", value: Setup.Page.dictation) {
+                DictationSettings(setup: setup)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .badge(setup.status.needsPermissions ? Text("!").accessibilityLabel("Permissions needed") : nil)
+            Tab("Models", systemImage: "square.stack.3d.up", value: Setup.Page.models) {
+                ModelSettings(setup: setup)
+            }
         }
-        .frame(width: 620, height: 450)
+        .frame(minWidth: 500, idealWidth: 540, minHeight: 360, idealHeight: 480)
         // System Settings grants access asynchronously, often while Cue is inactive.
         .task(id: setup.status.needsPermissions || (setup.status.shouldTryShortcut && !setup.status.shortcutActive)) {
             guard setup.status.needsPermissions || (setup.status.shouldTryShortcut && !setup.status.shortcutActive) else { return }
@@ -46,47 +26,5 @@ struct SettingsView: View {
                 try? await Task.sleep(for: .seconds(1))
             }
         }
-    }
-}
-
-private struct SidebarItem: View {
-    let page: Setup.Page
-    let selected: Bool
-    let showBadge: Bool
-    let action: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Image(systemName: page.symbol)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(selected ? .white : .secondary)
-                    .frame(width: 18)
-                Text(page.title)
-                    .font(.system(size: 13, weight: selected ? .medium : .regular))
-                    .foregroundStyle(selected ? .white : .primary)
-                Spacer(minLength: 4)
-                if showBadge {
-                    Circle()
-                        .fill(selected ? .white : .orange)
-                        .frame(width: 7, height: 7)
-                        .accessibilityLabel("Permissions needed")
-                }
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(background, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-    }
-
-    private var background: Color {
-        if selected { return Color.accentColor }
-        if hovering { return Color.primary.opacity(0.06) }
-        return .clear
     }
 }

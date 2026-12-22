@@ -10,27 +10,6 @@ struct GeneralSettings: View {
     var body: some View {
         Form {
             Section {
-                HStack(spacing: 14) {
-                    CueAppIcon(size: 52)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text("Cue")
-                                .font(.title2.weight(.semibold))
-                            if let version = updates.version {
-                                StatusBadge(title: "v\(version)")
-                            }
-                        }
-                        Text("On-device dictation for macOS")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                }
-                .padding(.vertical, 4)
-            }
-
-            Section {
                 if updates.enabled {
                     LabeledContent {
                         UpdateButton(updates: updates)
@@ -57,7 +36,11 @@ struct GeneralSettings: View {
                     }
                 }
             } header: {
-                Text("Updates")
+                if let version = updates.version {
+                    Text("Updates · Cue \(version)")
+                } else {
+                    Text("Updates")
+                }
             } footer: {
                 if !updates.enabled {
                     Text("Rebuild from source to update Cue.")
@@ -66,7 +49,7 @@ struct GeneralSettings: View {
                 }
             }
 
-            Section("Presence") {
+            Section("Menu Bar & Dock") {
                 Toggle("Show in menu bar", isOn: $presence.placement.inMenuBar)
                 Toggle("Always show in Dock", isOn: $presence.placement.alwaysInDock)
             }
