@@ -107,7 +107,6 @@ private final class IndicatorHost: NSHostingView<DictationIndicator> {
 private struct DictationIndicator: View {
     let dictation: LiveDictation
     let hover: PanelHover
-    @State private var slow = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
@@ -117,25 +116,17 @@ private struct DictationIndicator: View {
         Group {
             switch dictation.session.phase {
             case .recording(let id):
-                if dictation.ready {
-                    TimelineView(.periodic(from: .now, by: reduceMotion ? 0.2 : 0.04)) { _ in
-                        MeterPill(
-                            state: .recording(dictation.waveform),
-                            expanded: expanded,
-                            cancel: cancel,
-                            stop: { dictation.stop(id) }
-                        )
-                    }
-                } else {
-                    MeterPill(state: .starting, expanded: expanded, cancel: cancel)
+                TimelineView(.periodic(from: .now, by: reduceMotion ? 0.2 : 0.04)) { _ in
+                    MeterPill(
+                        state: dictation.ready ? .recording(dictation.waveform) : .starting(dictation.waveform),
+                        expanded: expanded,
+                        cancel: cancel,
+                        stop: { dictation.stop(id) }
+                    )
                 }
-            case .processing:
-                MeterPill(state: .processing, expanded: slow || expanded, cancel: cancel)
-                    .task(id: dictation.session.phase) {
-                        slow = false
-                        try? await Task.sleep(for: .seconds(2))
-                        if !Task.isCancelled { slow = true }
-                    }
+            case .processing(let id):
+                ProcessingPill(levels: dictation.finalWaveform, expanded: expanded, cancel: cancel)
+                    .id(id)
             case .idle:
                 if let message = dictation.message {
                     ToastPill(message: message)
@@ -146,6 +137,26 @@ private struct DictationIndicator: View {
     }
 
     private func cancel() { dictation.send(.cancel) }
+}
+
+/// Delay only the progress indicator, never the result or the no-speech notice.
+private struct ProcessingPill: View {
+    let levels: [Double]
+    let expanded: Bool
+    let cancel: () -> Void
+    @State private var start = Date.now
+
+    var body: some View {
+        let progress = start.addingTimeInterval(0.2)
+        let slow = start.addingTimeInterval(2)
+        TimelineView(.explicit([start, progress, slow])) { tick in
+            MeterPill(
+                state: tick.date < progress ? .settling(levels) : .processing,
+                expanded: expanded || tick.date >= slow,
+                cancel: cancel
+            )
+        }
+    }
 }
 
 private struct ToastPill: View {
@@ -176,13 +187,13 @@ private struct ToastPill: View {
 
 private struct MeterPill: View {
     enum State {
-        case starting, recording([Double]), processing
+        case starting([Double]), recording([Double]), settling([Double]), processing
 
         var label: String {
             switch self {
             case .starting: "Starting…"
             case .recording: "Recording"
-            case .processing: "Transcribing…"
+            case .settling, .processing: "Transcribing…"
             }
         }
     }
@@ -192,11 +203,6 @@ private struct MeterPill: View {
     let cancel: () -> Void
     var stop: () -> Void = {}
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private var isRecording: Bool {
-        if case .recording = state { return true }
-        return false
-    }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -216,17 +222,13 @@ private struct MeterPill: View {
 
             Group {
                 switch state {
-                case .recording(let levels):
-                    WaveformBars(levels: levels, reduceMotion: reduceMotion)
                 case .starting where expanded, .processing where expanded:
                     Text(state.label)
                         .font(.system(size: 12, weight: .medium))
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
-                case .starting:
-                    Image(systemName: "mic.fill")
-                        .font(.system(size: 12.5))
-                        .symbolEffect(.pulse, options: .repeating, isActive: !reduceMotion)
+                case .starting(let levels), .recording(let levels), .settling(let levels):
+                    WaveformBars(levels: levels, reduceMotion: reduceMotion)
                 case .processing:
                     Image(systemName: "ellipsis")
                         .font(.system(size: 17, weight: .semibold))
@@ -274,7 +276,7 @@ private struct WaveformBars: View {
                 let edgeWeight = edgeFade(index: index, count: levels.count)
                 let height = 2.5 + 16.5 * level * edgeWeight
                 Capsule()
-                    .fill(.white.opacity((0.45 + 0.55 * min(1, level * 2.8)) * edgeWeight))
+                    .fill(.white.opacity((0.38 + 0.44 * min(1, level * 2.8)) * edgeWeight))
                     .frame(width: 2, height: height)
             }
         }

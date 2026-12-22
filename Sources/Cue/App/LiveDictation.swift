@@ -12,6 +12,7 @@ final class LiveDictation {
     private(set) var startedAt: Date?
     var ready: Bool { startedAt != nil }
     var waveform: [Double] { take?.waveform ?? [] }
+    private(set) var finalWaveform: [Double] = []
     @ObservationIgnored private(set) var work: Task<Void, Never>?
     // Keep the teardown barrier even when discard detaches the UI from a take.
     @ObservationIgnored private var capturing: (id: UUID, task: Task<Void, Never>)?
@@ -106,6 +107,7 @@ final class LiveDictation {
                 message = CaptureError.noSamples.localizedDescription
                 return
             }
+            finalWaveform = waveform
             take?.stop()
             take = nil
             startedAt = nil

@@ -59,20 +59,20 @@ struct StatusBadge: View {
 }
 
 extension View {
-    @ViewBuilder
     func floatingCapsuleSurface() -> some View {
-        if #available(macOS 26.0, *) {
-            self
-                .background(.black.opacity(0.52), in: Capsule())
-                .glassEffect(.regular.tint(.black.opacity(0.35)), in: .capsule)
-                .shadow(color: .black.opacity(0.26), radius: 10, y: 4)
-        } else {
-            self
-                .background(.black.opacity(0.56), in: Capsule())
-                .background(.ultraThinMaterial, in: Capsule())
-                .overlay(Capsule().strokeBorder(.white.opacity(0.16), lineWidth: 0.75))
-                .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
+        let rim = LinearGradient(colors: [.white.opacity(0.24), .white.opacity(0.07), .white.opacity(0.12)],
+                                 startPoint: .top, endPoint: .bottom)
+        return background {
+            if #available(macOS 26.0, *) {
+                Capsule().fill(.black.opacity(0.72))
+                    .glassEffect(.regular.tint(.black.opacity(0.4)), in: .capsule)
+            } else {
+                Capsule().fill(.black.opacity(0.76))
+                    .background(.ultraThinMaterial, in: Capsule())
+            }
         }
+        .overlay(Capsule().strokeBorder(rim, lineWidth: 0.5).allowsHitTesting(false))
+        .shadow(color: .black.opacity(0.24), radius: 6, y: 3)
     }
 
     @ViewBuilder

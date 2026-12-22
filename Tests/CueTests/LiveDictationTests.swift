@@ -35,6 +35,7 @@ struct LiveDictationTests {
         var edits: [String] = []
         let insertion = TextInsertion.testing { edits.append($0) }
         let live = LiveDictation(insertion: insertion, record: { take in
+            take.samples.withLock { $0 = [0.5] }
             await take.ready()
             started.continuation.yield()
             for try await _ in take.end.stream {}
@@ -48,9 +49,11 @@ struct LiveDictationTests {
         var events = started.stream.makeAsyncIterator()
         _ = await events.next()
         #expect(live.ready)
+        let lastFrame = live.waveform
         live.send(.down, at: 1)
         live.send(.up, at: 1.1)
         #expect(!live.ready)
+        #expect(live.finalWaveform == lastFrame)
         await live.work?.value
         #expect(live.session.phase == .idle)
         #expect(live.last == "hello")
