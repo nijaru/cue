@@ -136,7 +136,7 @@ struct ModelSettings: View {
         } header: {
             Text("Cleanup")
         } footer: {
-            Text(settings.error ?? "Import a ChatML GGUF model for punctuation in other languages. Enable Cleanup in Dictation.")
+            Text(settings.error ?? "Choose a compatible ChatML GGUF model for cleanup.")
         }
         .disabled(busy)
         .confirmationDialog("Remove cleanup model?", isPresented: Binding(

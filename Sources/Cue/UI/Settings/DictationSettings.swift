@@ -65,7 +65,7 @@ struct DictationSettings: View {
                 if setup.binding != nil {
                     Picker("Activation", selection: $activation) {
                         ForEach(Activation.allCases, id: \.self) { mode in
-                            Text(mode.title).tag(mode)
+                            Text(mode.rawValue).tag(mode)
                         }
                     }
                     .pickerStyle(.segmented)
@@ -113,7 +113,7 @@ struct DictationSettings: View {
                         .help("Automatic avoids Bluetooth microphones to preserve headphone audio quality.")
                     MicrophoneModeRow(recording: setup.dictation.ready)
                 }
-                FeedbackSettings()
+                FeedbackSettings(recording: setup.dictation.ready)
             }
         }
         .formStyle(.grouped)
@@ -215,10 +215,9 @@ private struct MicrophoneModeRow: View {
                 Button("Change…") {
                     AVCaptureDevice.showSystemUserInterface(.microphoneModes)
                 }
-                .disabled(!recording)
             }
         }
-        .help("While recording, choose Voice Isolation in Control Center to reduce background noise.")
+        .help("Choose a mic mode in Control Center. If no modes appear, try again while recording.")
     }
 
     private func name(_ mode: AVCaptureDevice.MicrophoneMode) -> String {
@@ -250,6 +249,7 @@ private struct MicrophonePicker: View {
 }
 
 private struct FeedbackSettings: View {
+    let recording: Bool
     @AppStorage("recordingOutput") private var mode = RecordingFeedback.Mode.unchanged
     @AppStorage("recordingDimLevel") private var level = 0.2
     @AppStorage("readySoundEnabled") private var startSound = RecordingFeedback.Preferences.saved().startSound
@@ -261,40 +261,39 @@ private struct FeedbackSettings: View {
         ))
         .help("Reduce system volume while recording.")
 
-        if mode != .unchanged {
-            LabeledContent("Lower to") {
-                HStack(spacing: 8) {
-                    Button("Mute", systemImage: mode == .mute ? "speaker.slash.fill" : "speaker.slash") {
-                        mode = .mute
-                        level = 0
-                    }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.borderless)
-                    .foregroundStyle(mode == .mute ? Color.accentColor : .secondary)
-                    .help("Mute")
-
-                    Slider(value: Binding(
-                        get: { mode == .mute ? 0 : level },
-                        set: {
-                            level = ($0 * 10).rounded() / 10
-                            mode = level == 0 ? .mute : .dim
-                        }
-                    ), in: 0...1, step: 0.1)
-                    .frame(maxWidth: 160)
-                    .accessibilityLabel("Volume while recording")
-
-                    Text(mode == .mute ? "Mute" : level.formatted(.percent.precision(.fractionLength(0))))
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .frame(width: 40, alignment: .trailing)
+        LabeledContent("Lower to") {
+            HStack(spacing: 8) {
+                Button("Mute", systemImage: mode == .mute ? "speaker.slash.fill" : "speaker.slash") {
+                    mode = .mute
+                    level = 0
                 }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .foregroundStyle(mode == .mute ? Color.accentColor : .secondary)
+                .help("Mute")
+
+                Slider(value: Binding(
+                    get: { mode == .mute ? 0 : level },
+                    set: {
+                        level = ($0 * 10).rounded() / 10
+                        mode = level == 0 ? .mute : .dim
+                    }
+                ), in: 0...1, step: 0.1)
+                .frame(maxWidth: 160)
+                .accessibilityLabel("Volume while recording")
+
+                Text(mode == .mute || level == 0 ? "Mute" : level.formatted(.percent.precision(.fractionLength(0))))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .frame(width: 40, alignment: .trailing)
             }
         }
+        .disabled(mode == .unchanged)
 
         Toggle("Start sound", isOn: $startSound)
             .help("Play a sound when the microphone is ready.")
             .onChange(of: startSound) {
-                if startSound { ReadySound.play() }
+                if startSound && !recording { ReadySound.play() }
             }
     }
 }

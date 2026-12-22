@@ -233,14 +233,5 @@ enum Activation: String, CaseIterable {
     case hold = "Hold"
     case both = "Both"
 
-    // Raw values are persisted in user defaults.
-    var title: String {
-        switch self {
-        case .tap: "Toggle"
-        case .hold: "Push-to-Talk"
-        case .both: "Both"
-        }
-    }
-
     var allowsTap: Bool { self != .hold }
 }
