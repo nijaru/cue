@@ -172,13 +172,15 @@ struct TextInsertionTests {
         #expect(f.attempts == 2)
     }
 
-    @Test func externalClipboardChangeWinsBeforeAndAfterPosting() {
+    @Test func pasteRestoresLatestCopyUnlessReplacedAfterPosting() {
         let f = Fixture()
         let insertion = f.insertion
         let target = insertion.target()
         f.copy("newer")
-        #expect(insertion.insert("One", into: target) != nil)
-        #expect(f.attempts == 0)
+        #expect(insertion.insert("One", into: target) == nil)
+        #expect(f.pastes == ["One"])
+        insertion.finish()
+        #expect(f.board.string(forType: .string) == "newer")
         #expect(insertion.insert("Two", into: insertion.target()) == nil)
         f.copy("newest")
         insertion.finish()
@@ -282,11 +284,13 @@ struct TextInsertionTests {
         live.send(.toggle)
         var events = started.stream.makeAsyncIterator()
         _ = await events.next()
+        f.copy("during dictation")
         f.field = "second"
         live.send(.toggle)
         await live.work?.value
         #expect(f.pastes.isEmpty)
         #expect(live.last == "hello")
+        #expect(f.board.string(forType: .string) == "hello")
         #expect(live.message != nil)
         live.pasteLast()
         #expect(f.pastes == ["hello"])

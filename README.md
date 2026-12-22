@@ -29,7 +29,7 @@ Without Accessibility access, Return and Escape go to the active app. Hover over
 
 In **Settings → Dictation**, you can change the shortcut, enable hold-to-talk, or turn off **Insert at Cursor** to copy the transcript instead. Cue keeps only the latest dictation in memory, available from the menu bar under **Copy Last** and **Paste Last**.
 
-Cue inserts text with ⌘V. It temporarily saves the clipboard in memory and restores it after a read, unless you’ve copied something else. If nothing reads the transcript within two seconds, Cue leaves it on the clipboard for manual pasting. If Cue can’t safely save the clipboard, use **Copy Last** instead. Cue never sends Return.
+Cue inserts text with ⌘V. It saves the clipboard just before pasting, so you can copy while dictating. After a read, Cue restores that copy unless you’ve copied something newer. If the editor or selection changed during dictation, Cue copies the transcript instead of pasting it. If nothing reads the transcript within two seconds, Cue leaves it on the clipboard for manual pasting. If Cue can’t safely save the clipboard, use **Copy Last** instead. Cue never sends Return.
 
 If background noise shows up as extra words, start a recording and open **Settings → Dictation → Recording → Change…**. Choose **Voice Isolation** in Control Center, then check **Active Mic Mode** in Cue. The active mode can differ from your preference depending on the microphone. Press Escape to discard the test recording.
 

@@ -25,7 +25,7 @@ final class TextInsertion {
     struct Target {
         let automatic: Bool
         let editor: Editor?
-        let generation: Int?
+        let secure: Bool
     }
 
     private struct Continuation {
@@ -57,7 +57,7 @@ final class TextInsertion {
     func target(automatic: Bool = true) -> Target {
         let focus = inspect()
         return Target(automatic: automatic, editor: automatic && !focus.secure ? focus.editor : nil,
-                      generation: focus.secure ? nil : clipboard.generation)
+                      secure: focus.secure)
     }
 
     func insert(_ text: String, into target: Target, unread: @escaping @MainActor () -> Void = {}) -> String? {
@@ -66,8 +66,9 @@ final class TextInsertion {
         let current = inspect()
         let manual = "Not inserted. Choose Copy Last in Cue."
         let changed = "Clipboard changed. Choose Copy Last in Cue."
-        guard !current.secure, let generation = target.generation else { return manual }
-        guard clipboard.generation == generation else { return changed }
+        guard !current.secure, !target.secure else { return manual }
+        // Copies during dictation are part of the clipboard we should restore.
+        let generation = clipboard.generation
 
         func copy(_ message: String?) -> String? {
             guard clipboard.copy(text, expected: generation) else { return manual }
