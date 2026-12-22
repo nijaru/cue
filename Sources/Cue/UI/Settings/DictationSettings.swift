@@ -206,18 +206,28 @@ private struct MicrophoneModeRow: View {
     let recording: Bool
 
     var body: some View {
-        // Control Center changes the mode outside Cue. The current route may
-        // not support the user's preference, so report it only as active live.
-        TimelineView(.periodic(from: .now, by: 1)) { _ in
-            LabeledContent(recording ? "Active Mic Mode" : "Preferred Mic Mode") {
-                Text(name(recording ? AVCaptureDevice.activeMicrophoneMode : AVCaptureDevice.preferredMicrophoneMode))
-                    .foregroundStyle(.secondary)
-                Button("Change…") {
-                    AVCaptureDevice.showSystemUserInterface(.microphoneModes)
+        LabeledContent {
+            // Control Center owns the preference. The current input may not honor it.
+            TimelineView(.periodic(from: .now, by: 1)) { _ in
+                let preferred = AVCaptureDevice.preferredMicrophoneMode
+                let current = recording ? AVCaptureDevice.activeMicrophoneMode : preferred
+                VStack(alignment: .trailing) {
+                    Text(name(current))
+                    if current != preferred {
+                        Text("Preferred: \(name(preferred))")
+                            .font(.caption)
+                    }
                 }
+                .foregroundStyle(.secondary)
             }
+            Button("Control Center…") {
+                AVCaptureDevice.showSystemUserInterface(.microphoneModes)
+            }
+            .disabled(!recording)
+        } label: {
+            Text("Mic Mode")
         }
-        .help("Choose a mic mode in Control Center. If no modes appear, try again while recording.")
+        .help("Start recording to choose a mic mode in Control Center. Available modes depend on the microphone.")
     }
 
     private func name(_ mode: AVCaptureDevice.MicrophoneMode) -> String {
