@@ -92,6 +92,8 @@ final class ShortcutMonitor: NSObject {
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
             return false
         }
+        // Cue's own Command-V must not trigger a binding or interrupt spacing.
+        if event.getIntegerValueField(.eventSourceUserData) == PasteShortcut.tag { return false }
         return receive(type, code: Int(event.getIntegerValueField(.keyboardEventKeycode)),
                        flags: event.flags, at: ProcessInfo.processInfo.systemUptime,
                        filtering: filtering, repeated: type == .keyDown &&

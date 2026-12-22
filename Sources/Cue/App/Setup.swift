@@ -108,6 +108,7 @@ final class Setup: NSObject {
 
     func terminate() {
         monitor.setEnabled(false)
+        dictation.finishPaste()
         modelOperation.task?.cancel()
         cleanup.task?.cancel()
         dictation.send(.cancel)

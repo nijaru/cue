@@ -33,9 +33,7 @@ struct LiveDictationTests {
     func menuAndShortcutShareCapture(automaticInsertion: Bool) async throws {
         let started = AsyncStream<Void>.makeStream()
         var edits: [String] = []
-        let insertion = TextInsertion {
-            TextInsertion.Editor(pid: 1, identity: "editor") { edits.append($0); return .inserted }
-        }
+        let insertion = TextInsertion.testing { edits.append($0) }
         let live = LiveDictation(insertion: insertion, record: { take in
             await take.ready()
             started.continuation.yield()
@@ -70,7 +68,7 @@ struct LiveDictationTests {
 
     @Test func stopControlOnlyStopsItsOwnTake() async throws {
         let events = AsyncStream<Void>.makeStream()
-        let live = LiveDictation(insertion: TextInsertion { nil }, record: { take in
+        let live = LiveDictation(insertion: .testing(), record: { take in
             await take.ready()
             events.continuation.yield()
             for try await _ in take.end.stream {}
@@ -98,12 +96,7 @@ struct LiveDictationTests {
     @Test func cancelWhileRecognizingSuppressesResult() async throws {
         let progress = AsyncStream<Void>.makeStream()
         let release = AsyncStream<Void>.makeStream()
-        let insertion = TextInsertion {
-            TextInsertion.Editor(pid: 1, identity: "editor") { _ in
-                Issue.record("Inserted a cancelled transcript")
-                return .inserted
-            }
-        }
+        let insertion = TextInsertion.testing { _ in Issue.record("Inserted a cancelled transcript") }
         let live = LiveDictation(insertion: insertion, record: { take in
             await take.ready()
             progress.continuation.yield()
@@ -130,7 +123,7 @@ struct LiveDictationTests {
     @Test func restartWaitsForCancelledCaptureToClose() async throws {
         let events = AsyncStream<Void>.makeStream()
         let active = Mutex(false)
-        let live = LiveDictation(insertion: TextInsertion { nil }, record: { take in
+        let live = LiveDictation(insertion: .testing(), record: { take in
             active.withLock { busy in
                 #expect(!busy)
                 busy = true
@@ -159,7 +152,7 @@ struct LiveDictationTests {
 
     @Test func bufferedAudioSurvivesDelayedReadyNotification() async {
         let buffered = AsyncStream<Void>.makeStream()
-        let live = LiveDictation(insertion: TextInsertion { nil }, record: { take in
+        let live = LiveDictation(insertion: .testing(), record: { take in
             take.samples.withLock { $0.append(0.5) }
             buffered.continuation.yield()
             for try await _ in take.end.stream {}
@@ -177,7 +170,7 @@ struct LiveDictationTests {
     }
 
     @Test func interruptedTakeCanRestart() async {
-        let live = LiveDictation(insertion: TextInsertion { nil }, record: { take in
+        let live = LiveDictation(insertion: .testing(), record: { take in
             take.interrupt()
             for try await _ in take.end.stream {}
             return []

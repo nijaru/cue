@@ -15,7 +15,7 @@ struct ShortcutMonitorTests {
 
     init() {
         let ready = started.continuation
-        live = LiveDictation(insertion: TextInsertion { nil }, record: { take in
+        live = LiveDictation(insertion: .testing(), record: { take in
             await take.ready()
             ready.yield()
             for try await _ in take.end.stream {}

@@ -1,40 +1,61 @@
+import AppKit
 import ApplicationServices
+import Carbon.HIToolbox
 import Testing
 @testable import Cue
+
+/// Tests exercise real promised-data callbacks without using the user's clipboard or posting events.
+@MainActor
+private final class TestBoard {
+    let board = NSPasteboard.withUniqueName()
+    isolated deinit { board.releaseGlobally() }
+}
+
+extension TextInsertion {
+    static func testing(_ receive: @escaping @MainActor (String) -> Void = { _ in }) -> TextInsertion {
+        let test = TestBoard()
+        return TextInsertion(clipboard: PasteClipboard(test.board), inspect: {
+            Focus(editor: Editor(pid: 1, identity: "editor"))
+        }, post: { _ in
+            guard let text = test.board.string(forType: .string) else { return false }
+            receive(text)
+            return true
+        })
+    }
+}
 
 @Suite(.timeLimit(.minutes(1)))
 @MainActor
 struct TextInsertionTests {
     @MainActor
     private final class Fixture {
-        var version = 1
-        var copies: [String] = []
-        var writes: [String] = []
+        private let test = TestBoard()
+        var board: NSPasteboard { test.board }
+        lazy var clipboard = PasteClipboard(board)
         var pastes: [String] = []
         var field: String? = "editor"
         var selection: CFRange?
         var secure = false
-        var result = TextInsertion.Write.unsupported
+        var reads = true
+        var posted = true
+        var attempts = 0
+        var checks = 0
+        var beforeCheck: ((Int) -> Void)?
+        lazy var insertion = TextInsertion(clipboard: clipboard, inspect: { [unowned self] in
+            checks += 1
+            beforeCheck?(checks)
+            let editor = field.map { TextInsertion.Editor(pid: 22, identity: $0, selection: selection) }
+            return TextInsertion.Focus(editor: editor, secure: secure)
+        }, post: { [unowned self] pid in
+            #expect(pid == 22)
+            attempts += 1
+            if posted, reads, let text = board.string(forType: .string) { pastes.append(text) }
+            return posted
+        })
 
-        var insertion: TextInsertion {
-            TextInsertion(clipboard: .init(generation: { self.version }, copy: { text, version in
-                guard self.version == version else { return nil }
-                self.version += 1
-                self.copies.append(text)
-                return self.version
-            }), inspect: {
-                let editor = self.field.map { name in
-                    TextInsertion.Editor(pid: 22, identity: name, replaceSelection: { text in
-                        self.writes.append(text)
-                        return self.result
-                    }, paste: { version in
-                        #expect(self.version == version)
-                        self.pastes.append(self.copies.last ?? "")
-                        return .inserted
-                    }, selection: self.selection)
-                }
-                return TextInsertion.Focus(editor: editor, secure: self.secure)
-            })
+        func copy(_ text: String) {
+            board.clearContents()
+            #expect(board.setString(text, forType: .string))
         }
     }
 
@@ -45,6 +66,7 @@ struct TextInsertionTests {
         let monitor = ShortcutMonitor(dictation: live, runLoop: nil)
         func send(_ text: String) {
             #expect(insertion.insert(text, into: insertion.target()) == nil)
+            insertion.finish()
         }
         send("One.")
         send("Two?")
@@ -54,7 +76,7 @@ struct TextInsertionTests {
         send("New prompt")
         monitor.receive(.leftMouseDown, code: 0, flags: [], at: 2)
         send("Clicked")
-        f.version += 1
+        f.copy("other")
         send("Copied")
         f.field = "other"
         send("Moved")
@@ -67,147 +89,159 @@ struct TextInsertionTests {
         let parts = ["检查", "日志", "。", "こんにちは", "世界"]
         for part in parts {
             #expect(insertion.insert(part, into: insertion.target()) == nil)
+            insertion.finish()
         }
         #expect(f.pastes == parts)
     }
 
-    @Test func directContinuationChecksUTF16CaretAndSelection() {
+    @Test func pasteContinuationChecksUTF16CaretAndSelection() {
         let f = Fixture()
-        f.result = .inserted
         let insertion = f.insertion
         func send(_ text: String, at offset: Int, length: Int = 0) {
             f.selection = CFRange(location: offset, length: length)
             #expect(insertion.insert(text, into: insertion.target()) == nil)
+            insertion.finish()
         }
         send("😀", at: 0)
         send("Next.", at: 2)
         send("Moved", at: 0)
         send("Replace", at: 5, length: 2)
         send("Again", at: 12)
-        #expect(f.writes == ["😀", " Next.", "Moved", "Replace", " Again"])
+        #expect(f.pastes == ["😀", " Next.", "Moved", "Replace", " Again"])
     }
 
-    @Test func copyOnlyAndUncertainDeliveryBreakContinuation() {
+    @Test func restoresAllItemsAndFormatsWithoutBreakingNextTake() throws {
         let f = Fixture()
+        let first = NSPasteboardItem(), second = NSPasteboardItem()
+        let type = NSPasteboard.PasteboardType("org.example.bytes")
+        first.setString("old", forType: .string)
+        first.setData(Data([1, 2, 3]), forType: type)
+        second.setString("another", forType: .string)
+        f.board.clearContents()
+        try #require(f.board.writeObjects([first, second]))
         let insertion = f.insertion
-        _ = insertion.insert("First", into: insertion.target())
-        #expect(insertion.insert("Manual", into: insertion.target(automatic: false)) == nil)
-        f.result = .uncertain
-        _ = insertion.insert("Check", into: insertion.target())
-        f.result = .unsupported
-        _ = insertion.insert("Next", into: insertion.target())
-        #expect(f.copies == ["First", "Manual", "Check", "Next"])
+        #expect(insertion.insert("One", into: insertion.target()) == nil)
+        let next = insertion.target()
+        insertion.finish()
+        let items = try #require(f.board.pasteboardItems)
+        try #require(items.count == 2)
+        #expect(items[0].string(forType: .string) == "old")
+        #expect(items[0].data(forType: type) == Data([1, 2, 3]))
+        #expect(items[1].string(forType: .string) == "another")
+        #expect(insertion.insert("Two", into: next) == nil)
+        #expect(f.pastes == ["One", " Two"])
     }
 
-    @Test func changedSelectionNeverReplacesNewlySelectedText() {
+    @Test func unreadPasteSurvivesAsPlainTextWithoutRetry() {
+        let f = Fixture()
+        f.copy("old")
+        f.reads = false
+        let insertion = f.insertion
+        #expect(insertion.insert("One", into: insertion.target()) == nil)
+        #expect(insertion.insert("Two", into: insertion.target()) != nil)
+        insertion.finish()
+        #expect(f.board.string(forType: .string) == "One")
+        #expect(f.attempts == 1)
+        f.reads = true
+        #expect(insertion.insert("Three", into: insertion.target()) == nil)
+        #expect(f.pastes == ["Three"])
+    }
+
+    @Test func timerRestoresReadPasteAndReportsOnlyUnreadPaste() async throws {
         let f = Fixture()
         let insertion = f.insertion
+        f.copy("before")
+        #expect(insertion.insert("read", into: insertion.target()) { Issue.record("False timeout") } == nil)
+        #expect(insertion.insert("too soon", into: insertion.target()) != nil)
+        let owner = f.board.changeCount
+        while f.board.changeCount == owner { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(f.board.string(forType: .string) == "before")
+        f.reads = false
+        let timeout = AsyncStream<Void>.makeStream()
+        #expect(insertion.insert("missed", into: insertion.target()) { timeout.continuation.finish() } == nil)
+        for await _ in timeout.stream {}
+        #expect(f.board.string(forType: .string) == "missed")
+        #expect(f.attempts == 2)
+    }
+
+    @Test func externalClipboardChangeWinsBeforeAndAfterPosting() {
+        let f = Fixture()
+        let insertion = f.insertion
+        let target = insertion.target()
+        f.copy("newer")
+        #expect(insertion.insert("One", into: target) != nil)
+        #expect(f.attempts == 0)
+        #expect(insertion.insert("Two", into: insertion.target()) == nil)
+        f.copy("newest")
+        insertion.finish()
+        #expect(f.board.string(forType: .string) == "newest")
+    }
+
+    @Test func noPostRestoresEvenWithoutRead() {
+        let f = Fixture()
+        f.copy("old")
+        f.posted = false
+        #expect(f.insertion.insert("One", into: f.insertion.target()) != nil)
+        #expect(f.board.string(forType: .string) == "old")
+        #expect(f.attempts == 1)
+    }
+
+    @Test func lastMomentFocusChangeAbortsWithoutExposingText() {
+        let f = Fixture()
+        f.copy("old")
+        f.beforeCheck = { [weak f] count in if count == 3 { f?.secure = true } }
+        #expect(f.insertion.insert("One", into: f.insertion.target()) != nil)
+        #expect(f.board.string(forType: .string) == "old")
+        #expect(f.attempts == 0)
+    }
+
+    @Test func copyOnlyControlsAndChangedSelectionNeverPost() {
+        let f = Fixture()
+        let insertion = f.insertion
+        #expect(insertion.insert("manual", into: insertion.target(automatic: false)) == nil)
+        #expect(f.board.string(forType: .string) == "manual")
+        #expect(insertion.insert("one\ntwo", into: insertion.target()) != nil)
+        #expect(f.board.string(forType: .string) == "one\ntwo")
         f.selection = CFRange(location: 4, length: 0)
         let target = insertion.target()
         f.selection = CFRange(location: 4, length: 8)
         #expect(insertion.insert("hello", into: target) == "Focus changed. Copied to clipboard.")
-        #expect(f.writes.isEmpty && f.pastes.isEmpty)
-        #expect(f.copies == ["hello"])
+        #expect(f.board.string(forType: .string) == "hello")
+        #expect(f.attempts == 0)
     }
 
-    @Test func directWriteLeavesClipboardAlone() {
+    @Test func concealedClipboardIsNeverRepublished() throws {
         let f = Fixture()
-        f.result = .inserted
-        #expect(f.insertion.insert("hello", into: f.insertion.target()) == nil)
-        #expect(f.writes == ["hello"])
-        #expect(f.copies.isEmpty && f.pastes.isEmpty)
+        let item = NSPasteboardItem()
+        item.setString("private", forType: .string)
+        item.setData(Data(), forType: .init("org.nspasteboard.ConcealedType"))
+        f.board.clearContents()
+        try #require(f.board.writeObjects([item]))
+        let generation = f.board.changeCount
+        #expect(f.insertion.insert("hello", into: f.insertion.target()) != nil)
+        #expect(f.board.changeCount == generation)
+        #expect(f.attempts == 0)
     }
 
-    @Test func localizedPasteRequiresOneExactMenuMatch() {
-        #expect(TextInsertion.pasteIndex(menu: "Édition", items: [nil, "Coller", "Coller et adapter le style"]) == 1)
-        #expect(TextInsertion.pasteIndex(menu: "編集", items: ["ペースト"]) == 0)
-        #expect(TextInsertion.pasteIndex(menu: "Edit", items: ["Paste", "Paste"]) == nil)
-        #expect(TextInsertion.pasteIndex(menu: "Edit", items: ["Paste and Run"]) == nil)
-        #expect(TextInsertion.pasteIndex(menu: "Tools", items: ["Paste"]) == nil)
-    }
-
-    @Test func unsupportedDirectWriteUsesPasteOnce() {
+    @Test func secureAtEitherEndBlocksCopyAndPaste() {
         let f = Fixture()
-        #expect(f.insertion.insert("hello", into: f.insertion.target()) == nil)
-        #expect(f.copies == ["hello"])
-        #expect(f.pastes == ["hello"])
-    }
-
-    @Test func clipboardChangeDuringPasteLookupDoesNotClaimTheTranscriptWasCopied() {
-        let f = Fixture()
-        let insertion = TextInsertion(clipboard: .init(generation: { f.version }, copy: { _, _ in
-            f.version += 1
-            return f.version
-        })) {
-            TextInsertion.Editor(pid: 22, identity: "terminal", replaceSelection: { _ in .unsupported },
-                                 paste: { _ in
-                                     f.version += 1
-                                     return .unsupported
-                                 })
-        }
-        #expect(insertion.insert("hello", into: insertion.target()) == "Clipboard changed. Choose Copy Last in Cue.")
-    }
-
-    @Test func copyOnlyAndLostFocusNeverPaste() {
-        let f = Fixture()
-        let original = f.insertion.target()
-        f.field = "other"
-        #expect(f.insertion.insert("moved", into: original) == "Focus changed. Copied to clipboard.")
-        _ = f.insertion.insert("manual", into: f.insertion.target(automatic: false))
-        f.field = nil
-        _ = f.insertion.insert("missing", into: f.insertion.target())
-        #expect(f.copies == ["moved", "manual", "missing"])
-        #expect(f.pastes.isEmpty && f.writes.isEmpty)
-    }
-
-    @Test func newerCopyAndSecureFieldsBlockFallback() {
-        let f = Fixture()
-        let original = f.insertion.target()
-        f.version += 1
-        #expect(f.insertion.insert("stale", into: original) == "Clipboard changed. Choose Copy Last in Cue.")
+        f.copy("old")
         let ordinary = f.insertion.target()
         f.secure = true
-        _ = f.insertion.insert("secure", into: ordinary)
+        #expect(f.insertion.insert("sensitive", into: ordinary) != nil)
         let secret = f.insertion.target()
         f.secure = false
-        _ = f.insertion.insert("secret", into: secret)
-        #expect(f.copies.isEmpty && f.pastes.isEmpty)
+        #expect(f.insertion.insert("secret", into: secret) != nil)
+        #expect(f.board.string(forType: .string) == "old")
+        #expect(f.attempts == 0)
     }
 
-    @Test func rejectedFocusAndMultilineInputAreCopyOnly() {
-        let f = Fixture()
-        f.result = .rejected
-        _ = f.insertion.insert("first", into: f.insertion.target())
-        f.result = .inserted
-        _ = f.insertion.insert("second\nline", into: f.insertion.target())
-        #expect(f.writes == ["first"])
-        #expect(f.pastes.isEmpty)
-        #expect(f.copies == ["first", "second\nline"])
-    }
-
-    @Test func uncertainWriteCopiesWithoutSecondEdit() {
-        let f = Fixture()
-        f.result = .uncertain
-        #expect(f.insertion.insert("hello", into: f.insertion.target()) != nil)
-        #expect(f.copies == ["hello"] && f.writes == ["hello"])
-        #expect(f.pastes.isEmpty)
-    }
-
-    @Test func braveAndUnknownSelectionsAvoidDirectWrites() {
-        #expect(TextInsertion.usePaste(bundle: "com.brave.Browser", hasSelectionRange: true) { nil })
-        #expect(TextInsertion.usePaste(bundle: nil, hasSelectionRange: false) { nil })
-        #expect(!TextInsertion.usePaste(bundle: "com.apple.Notes", hasSelectionRange: true) { kAXWindowRole })
-    }
-
-    @Test func webContentUsesPasteRegardlessOfHostApplication() {
-        var roles = [kAXGroupRole, kAXScrollAreaRole, "AXWebArea", kAXWindowRole].makeIterator()
-        #expect(TextInsertion.usePaste(bundle: nil, hasSelectionRange: true) { roles.next() })
-        var visits = 0
-        #expect(!TextInsertion.usePaste(bundle: nil, hasSelectionRange: true) {
-            visits += 1
-            return kAXGroupRole
-        })
-        #expect(visits == 24)
+    @Test func shortcutIsOneTaggedCommandVWithoutReturn() throws {
+        let key = try #require(PasteShortcut.keyCode())
+        let events = try #require(PasteShortcut.events(for: key))
+        #expect(events.map { Int($0.getIntegerValueField(.keyboardEventKeycode)) } == [kVK_Command, Int(key), Int(key), kVK_Command])
+        #expect(events.map(\.flags) == [.maskCommand, .maskCommand, .maskCommand, []])
+        #expect(events.allSatisfy { $0.getIntegerValueField(.eventSourceUserData) == PasteShortcut.tag })
     }
 
     @Test func terminalFallbackIsNarrowAndNeverSubmits() {
@@ -227,44 +261,9 @@ struct TextInsertionTests {
         #expect(!TextInsertion.supports(role: kAXButtonRole, subrole: nil, secureInput: false))
     }
 
-    @Test func missingOrChangedTargetNeverReceivesText() {
-        func editor(_ pid: pid_t, _ name: String) -> TextInsertion.Editor {
-            TextInsertion.Editor(pid: pid, identity: name) { _ in
-                Issue.record("Edited an unverified destination")
-                return .inserted
-            }
-        }
-        let original = TextInsertion { editor(1, "first") }.target()
-        for current in [nil, editor(2, "first"), editor(1, "second")] {
-            let insertion = TextInsertion { current }
-            #expect(insertion.insert("hello", into: original) != nil)
-            #expect(insertion.insert("hello", into: insertion.target(automatic: false)) != nil)
-        }
-    }
-
-    @Test func ambiguousWriteIsNotRetried() {
-        var writes: [String] = []
-        let insertion = TextInsertion {
-            TextInsertion.Editor(pid: 1, identity: "first") { text in
-                writes.append(text)
-                return .uncertain
-            }
-        }
-        #expect(insertion.insert("hello", into: insertion.target()) != nil)
-        #expect(writes == ["hello"])
-    }
-
     @Test func changedFocusRetainsTextForExplicitPaste() async {
-        @MainActor final class Focus { var name = "first" }
-        let focused = Focus()
-        var writes: [String] = []
-        let insertion = TextInsertion {
-            let name = focused.name
-            return TextInsertion.Editor(pid: 1, identity: name) { text in
-                writes.append("\(name): \(text)")
-                return .inserted
-            }
-        }
+        let f = Fixture()
+        let insertion = f.insertion
         let started = AsyncStream<Void>.makeStream()
         let live = LiveDictation(insertion: insertion, record: { take in
             await take.ready()
@@ -275,14 +274,14 @@ struct TextInsertionTests {
         live.send(.toggle)
         var events = started.stream.makeAsyncIterator()
         _ = await events.next()
-        focused.name = "second"
+        f.field = "second"
         live.send(.toggle)
         await live.work?.value
-        #expect(writes.isEmpty)
+        #expect(f.pastes.isEmpty)
         #expect(live.last == "hello")
         #expect(live.message != nil)
         live.pasteLast()
-        #expect(writes == ["second: hello"])
+        #expect(f.pastes == ["hello"])
         #expect(live.message == nil)
     }
 }

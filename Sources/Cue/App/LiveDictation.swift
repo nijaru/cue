@@ -45,10 +45,19 @@ final class LiveDictation {
 
     func interruptInsertion() { insertion.interrupt() }
 
+    func finishPaste() { insertion.finish() }
+
+    private func deliver(_ text: String, into target: TextInsertion.Target) {
+        message = insertion.insert(text, into: target) { [weak self] in
+            guard let self, session.phase == .idle, last == text else { return }
+            message = "Paste not confirmed. Copied to clipboard."
+        }
+    }
+
     func pasteLast() {
         guard session.phase == .idle, let last else { return }
         insertion.interrupt()
-        message = insertion.insert(last, into: insertion.target())
+        deliver(last, into: insertion.target())
         insertion.interrupt()
     }
 
@@ -132,7 +141,7 @@ final class LiveDictation {
                     message = "No speech detected."
                 } else {
                     last = text
-                    message = insertion.insert(text, into: target)
+                    deliver(text, into: target)
                 }
                 work = nil
             }

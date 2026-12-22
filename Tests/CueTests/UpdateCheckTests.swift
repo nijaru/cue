@@ -7,7 +7,7 @@ import Testing
 struct UpdateCheckTests {
     @Test func developmentBuildDoesNotStartUpdater() {
         let updates = Updates()
-        let live = LiveDictation(insertion: TextInsertion { nil })
+        let live = LiveDictation(insertion: .testing())
         updates.start(dictation: live)
         #expect(!updates.enabled)
         #expect(!updates.canCheck)
@@ -53,7 +53,7 @@ struct UpdateCheckTests {
 
     @Test func postponeRelaunchDuringDictationOnly() {
         let updates = Updates()
-        let live = LiveDictation(insertion: TextInsertion { nil }, record: { _ in [] }, recognize: { _ in "" })
+        let live = LiveDictation(insertion: .testing(), record: { _ in [] }, recognize: { _ in "" })
         updates.start(dictation: live)
         var resumes = 0
         #expect(!updates.postponeIfBusy { resumes += 1 })
