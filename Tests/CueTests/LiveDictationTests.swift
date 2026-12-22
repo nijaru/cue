@@ -29,6 +29,25 @@ struct LiveDictationTests {
         #expect(Microphone.automaticInput([bluetooth, le], preferred: 0) == nil)
     }
 
+    @Test func silenceShowsANeutralNotice() async {
+        let started = AsyncStream<Void>.makeStream()
+        let live = LiveDictation(insertion: .testing { _ in Issue.record("Inserted silence") }, record: { take in
+            await take.ready()
+            started.continuation.yield()
+            for try await _ in take.end.stream {}
+            return [0]
+        }, recognize: { _ in "" })
+        live.send(.toggle)
+        var events = started.stream.makeAsyncIterator()
+        _ = await events.next()
+        live.send(.toggle)
+        await live.work?.value
+        #expect(live.notice == .noSpeech)
+        #expect(live.statusSymbol == nil)
+        live.clearMessage()
+        #expect(live.message == nil)
+    }
+
     @Test(arguments: [true, false])
     func menuAndShortcutShareCapture(automaticInsertion: Bool) async throws {
         let started = AsyncStream<Void>.makeStream()

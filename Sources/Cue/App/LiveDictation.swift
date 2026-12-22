@@ -8,7 +8,18 @@ final class LiveDictation {
     var automaticInsertion = true
     weak var cleanup: CleanupSettings?
     private(set) var last: String?
-    private(set) var message: String?
+    enum Notice: Equatable {
+        case noSpeech
+        case message(String)
+    }
+    private(set) var notice: Notice?
+    var message: String? {
+        switch notice {
+        case .noSpeech: "No speech"
+        case .message(let text): text
+        case nil: nil
+        }
+    }
     private(set) var startedAt: Date?
     var ready: Bool { startedAt != nil }
     var waveform: [Double] { take?.waveform ?? [] }
@@ -31,9 +42,11 @@ final class LiveDictation {
 
     var statusSymbol: String? {
         switch session.phase {
-        case .recording: ready ? "stop.circle.fill" : "mic.badge.plus"
-        case .processing: "ellipsis.circle"
-        case .idle: message == nil ? nil : "exclamationmark.triangle"
+        case .recording: return ready ? "stop.circle.fill" : "mic.badge.plus"
+        case .processing: return "ellipsis.circle"
+        case .idle:
+            if case .message = notice { return "exclamationmark.triangle" }
+            return nil
         }
     }
 
@@ -42,17 +55,17 @@ final class LiveDictation {
         send(.toggle)
     }
 
-    func clearMessage() { message = nil }
+    func clearMessage() { notice = nil }
 
     func interruptInsertion() { insertion.interrupt() }
 
     func finishPaste() { insertion.finish() }
 
     private func deliver(_ text: String, into target: TextInsertion.Target) {
-        message = insertion.insert(text, into: target) { [weak self] in
+        notice = insertion.insert(text, into: target) { [weak self] in
             guard let self, session.phase == .idle, last == text else { return }
-            message = "Paste not confirmed. Copied to clipboard."
-        }
+            notice = .message("Paste not confirmed. Copied to clipboard.")
+        }.map(Notice.message)
     }
 
     func pasteLast() {
@@ -76,7 +89,7 @@ final class LiveDictation {
         case .idle: discard()
         case .recording(let id):
             discard()
-            message = nil
+            notice = nil
             let take = Recording { [weak self] in
                 guard self?.session.phase == .recording(id) else { return }
                 self?.startedAt = Date()
@@ -104,7 +117,7 @@ final class LiveDictation {
             // The audio queue can beat the main-actor readiness notification.
             guard ready || take?.samples.withLock({ !$0.isEmpty }) == true else {
                 send(.cancel)
-                message = CaptureError.noSamples.localizedDescription
+                notice = .message(CaptureError.noSamples.localizedDescription)
                 return
             }
             finalWaveform = waveform
@@ -140,7 +153,7 @@ final class LiveDictation {
             try Task.checkCancellation()
             session.finish(id) {
                 if text.isEmpty {
-                    message = "No speech detected."
+                    notice = .noSpeech
                 } else {
                     last = text
                     deliver(text, into: target)
@@ -151,7 +164,7 @@ final class LiveDictation {
             if capturing?.id == id { capturing = nil }
             guard !Task.isCancelled else { return }
             send(.cancel)
-            message = error.localizedDescription
+            notice = .message(error.localizedDescription)
         }
     }
 }

@@ -19,21 +19,23 @@ final class DictationPanel {
         }
         guard let screen = panel?.screen ?? NSScreen.main ?? NSScreen.screens.first else { return }
         let visible = screen.visibleFrame
-        let size = idle ? CGSize(width: 400, height: 84) : CGSize(width: 196, height: 68)
+        let compact = !idle || dictation.notice == .noSpeech
+        let size = compact ? CGSize(width: 196, height: 68) : CGSize(width: 400, height: 84)
         let frame = NSRect(
             x: visible.midX - size.width / 2,
-            y: visible.minY + 14,
+            y: visible.minY + 48 - size.height / 2,
             width: size.width,
             height: size.height
         )
         let window = panel ?? makePanel(frame, dictation: dictation)
         panel = window
         window.ignoresMouseEvents = idle
-        window.setFrame(frame, display: true)
+        if window.frame != frame { window.setFrame(frame, display: true) }
         window.orderFrontRegardless()
         if idle {
+            let duration: Duration = compact ? .milliseconds(1500) : .seconds(3)
             dismissal = Task {
-                try? await Task.sleep(for: .seconds(3))
+                try? await Task.sleep(for: duration)
                 if !Task.isCancelled { dictation.clearMessage() }
             }
         }
@@ -113,7 +115,19 @@ private struct DictationIndicator: View {
     private var expanded: Bool { hover.isHovering || voiceOver }
 
     var body: some View {
-        Group {
+        if dictation.session.phase == .idle, case .message(let text) = dictation.notice {
+            ToastPill(message: text)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            meter
+                .floatingCapsuleSurface()
+                .environment(\.colorScheme, .dark)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private var meter: some View {
+        ZStack {
             switch dictation.session.phase {
             case .recording(let id):
                 TimelineView(.periodic(from: .now, by: reduceMotion ? 0.2 : 0.04)) { _ in
@@ -129,11 +143,13 @@ private struct DictationIndicator: View {
                     .id(id)
             case .idle:
                 if let message = dictation.message {
-                    ToastPill(message: message)
+                    Text(message)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .frame(width: 92, height: 30)
                 }
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func cancel() { dictation.send(.cancel) }
@@ -259,8 +275,6 @@ private struct MeterPill: View {
         .buttonStyle(.plain)
         .foregroundStyle(.white)
         .frame(width: expanded ? 154 : 92, height: expanded ? 36 : 30)
-        .floatingCapsuleSurface()
-        .environment(\.colorScheme, .dark)
         .animation(reduceMotion ? nil : .snappy(duration: 0.18, extraBounce: 0.05), value: expanded)
     }
 }
