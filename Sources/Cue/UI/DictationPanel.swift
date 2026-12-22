@@ -33,7 +33,7 @@ final class DictationPanel {
         if window.frame != frame { window.setFrame(frame, display: true) }
         window.orderFrontRegardless()
         if idle {
-            let duration: Duration = compact ? .milliseconds(1500) : .seconds(3)
+            let duration: Duration = compact ? .seconds(1) : .seconds(3)
             dismissal = Task {
                 try? await Task.sleep(for: duration)
                 if !Task.isCancelled { dictation.clearMessage() }
