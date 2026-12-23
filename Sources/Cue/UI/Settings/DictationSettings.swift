@@ -62,20 +62,18 @@ struct DictationSettings: View {
                         .foregroundStyle(.secondary)
                 }
 
-                if setup.binding != nil {
+                Group {
                     Picker("Activation", selection: $activation) {
                         ForEach(Activation.allCases, id: \.self) { mode in
                             Text(mode.rawValue).tag(mode)
                         }
                     }
                     .pickerStyle(.segmented)
-                    .disabled(setup.dictation.session.phase != .idle)
 
-                    if activation.allowsTap {
-                        Toggle("Double-tap", isOn: $doubleTap)
-                            .disabled(setup.dictation.session.phase != .idle)
-                    }
+                    Toggle("Double-tap", isOn: $doubleTap)
+                        .disabled(!activation.allowsTap)
                 }
+                .disabled(setup.binding == nil || setup.dictation.session.phase != .idle)
             }
 
             let codes = setup.status.model.languageCodes
