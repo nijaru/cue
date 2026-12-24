@@ -2,10 +2,17 @@
 # Run locally after package.sh. Neither CI nor the app needs the private key.
 set -eu
 cd "$(dirname "$0")/.."
+sh Scripts/preflight.sh sign
 rm -f .build/dist/appcast.xml
 version=$(python3 Scripts/version.py --signable)
 archive="Cue-$version-macos-arm64.zip"
-bin=.build/artifacts/cue/Sparkle/bin
+[ -f ".build/dist/$archive" ] || { echo "sign-updates: .build/dist/$archive missing; run sh Scripts/package.sh first." >&2; exit 1; }
+[ -f ".build/dist/$archive.sha256" ] || { echo "sign-updates: .build/dist/$archive.sha256 missing; run sh Scripts/package.sh first." >&2; exit 1; }
+bin=$(find .build/artifacts -type d -path '*/Sparkle/bin' | sort)
+[ "$(printf '%s\n' "$bin" | grep -c .)" = 1 ] || { echo "sign-updates: expected exactly one Sparkle bin directory under .build/artifacts, found: $bin" >&2; exit 1; }
+for tool in generate_keys generate_appcast sign_update; do
+    [ -x "$bin/$tool" ] || { echo "sign-updates: $bin/$tool missing or not executable; run sh Scripts/build-app.sh first." >&2; exit 1; }
+done
 account=com.nijaru.Cue
 stage=$(mktemp -d .build/feed.XXXXXX)
 trap 'rm -rf "$stage"' EXIT

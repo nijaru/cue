@@ -15,6 +15,11 @@ class VersionTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.addCleanup(os.chdir, Path.cwd())
         os.chdir(directory.name)
+        # version.PLIST is resolved from the script location; point it at the
+        # temp dir so tests never touch the real Resources/Info.plist.
+        self.plist_patch = patch.object(version, 'PLIST', Path(directory.name) / 'Resources' / 'Info.plist')
+        self.plist_patch.start()
+        self.addCleanup(self.plist_patch.stop)
         version.PLIST.parent.mkdir()
         self.info = {version.MARKETING: '0.0.1', version.BUILD: '1', 'CFBundleIdentifier': 'test'}
         version.PLIST.write_bytes(plistlib.dumps(self.info))

@@ -6,7 +6,7 @@ import re
 import subprocess
 from pathlib import Path
 
-PLIST = Path('Resources/Info.plist')
+PLIST = Path(__file__).resolve().parent.parent / 'Resources' / 'Info.plist'
 MARKETING = 'CFBundleShortVersionString'
 BUILD = 'CFBundleVersion'
 
@@ -50,11 +50,12 @@ def main():
         # The withdrawn first release has no remaining tag.
         if target <= (0, 0, 1) or number <= 1:
             raise SystemExit('Version 0.0.1 and build 1 are retired.')
-        tags = subprocess.check_output(['git', 'tag', '--list', 'v*'], text=True)
+        repo = PLIST.parent.parent
+        tags = subprocess.check_output(['git', 'tag', '--list', 'v*'], text=True, cwd=repo)
         for tag in tags.splitlines():
             if not re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+', tag):
                 continue
-            previous = subprocess.check_output(['git', 'show', f'{tag}:{PLIST}'])
+            previous = subprocess.check_output(['git', 'show', f'{tag}:Resources/Info.plist'], cwd=repo)
             prior, = parse(plistlib.loads(previous)[BUILD], 1)
             if target <= parse(tag[1:], 3) or number <= prior:
                 raise SystemExit(f'Version and build must both exceed {tag} ({prior}).')

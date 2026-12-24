@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-[ "$(uname -m)" = arm64 ] || { echo 'Build on Apple Silicon.' >&2; exit 1; }
+# Apple Silicon is enforced by Scripts/preflight.sh (package mode) in build-app.sh.
 mkdir -p .build
 stage=$(mktemp -d .build/distribution.XXXXXX)
 trap 'rm -rf "$stage"' EXIT

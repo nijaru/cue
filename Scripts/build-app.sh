@@ -1,40 +1,60 @@
 #!/bin/sh
 set -eu
+set -o pipefail
 cd "$(dirname "$0")/.."
 
+step() { echo "==> $1"; }
+die() { echo "build-app: $*" >&2; exit 1; }
+
 configuration=${CUE_BUILD_CONFIG:-debug}
+mode=build
+[ -n "${CUE_PACKAGE_DIR:-}" ] && mode=package
 if [ -n "${CUE_PACKAGE_DIR:-}" ] && [ -e "$CUE_PACKAGE_DIR/Cue.app" ]; then
     echo 'Stage into an empty directory, not an installed app.' >&2
     exit 1
 fi
+
+sh Scripts/preflight.sh "$mode"
+
+step "resolve dependencies"
+swift package resolve
+
+# The bin path is deterministic for a configuration; resolve it once.
+bin=$(swift build -c "$configuration" --show-bin-path)
+
+step "build CueApp ($configuration)"
 # SwiftPM can stamp the deployment target as the SDK, enabling legacy UI.
 swift build -c "$configuration" --product CueApp \
     -Xlinker -platform_version -Xlinker macos \
     -Xlinker 15.0 -Xlinker "$(xcrun --show-sdk-version)" \
     -Xlinker -rpath -Xlinker '@executable_path/../Frameworks'
 
-if [ ! -f Resources/AppIcon.icns ]; then
-    swift Scripts/generate-icon.swift
-fi
+[ -f Resources/AppIcon.icns ] || die 'Resources/AppIcon.icns missing; restore it from git or regenerate it with: swift Scripts/generate-icon.swift'
 
 # Leave the running bundle intact if signing is cancelled or times out.
 stage=$(mktemp -d .build/packaging.XXXXXX)
 trap 'rm -rf "$stage"' EXIT
 app="$stage/Cue.app"
-bin=$(swift build -c "$configuration" --show-bin-path)
+
+step "package $app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Frameworks"
 cp "$bin/CueApp" "$app/Contents/MacOS/Cue"
 # A packaged app must resolve its engine from the bundle, not SwiftPM's build tree.
-otool -l "$bin/CueApp" | awk '/cmd LC_RPATH/ { getline; getline; sub(/^ *path /, ""); sub(/ \(offset .*/, ""); print }' | while read -r path; do
-    case "$path" in
-        /*/PackageFrameworks) install_name_tool -delete_rpath "$path" "$app/Contents/MacOS/Cue" ;;
-    esac
-done
-for framework in CTranscribe llama; do
+delete_package_rpath() {
+    otool -l "$1" | awk '/cmd LC_RPATH/ { getline; getline; if ($1 == "path") { sub(/^ *path /, ""); sub(/ \(offset .*/, ""); print } }' | while read -r path; do
+        case "$path" in
+            /*/PackageFrameworks) install_name_tool -delete_rpath "$path" "$1" ;;
+        esac
+    done
+    if otool -l "$1" | grep -q 'PackageFrameworks'; then
+        die "PackageFrameworks rpath remains in $1 after cleanup."
+    fi
+}
+delete_package_rpath "$app/Contents/MacOS/Cue"
+for framework in CTranscribe llama Sparkle; do
+    [ -d "$bin/$framework.framework" ] || die "$bin/$framework.framework missing after build; run swift package resolve and rebuild."
     ditto "$bin/$framework.framework" "$app/Contents/Frameworks/$framework.framework"
 done
-# Preserve Sparkle's vendor signatures, including its nested helpers.
-ditto "$bin/Sparkle.framework" "$app/Contents/Frameworks/Sparkle.framework"
 cp Resources/Info.plist "$app/Contents/Info.plist"
 if plutil -extract SUFeedURL raw "$app/Contents/Info.plist" >/dev/null 2>&1; then
     echo 'Source builds must not include an update feed.' >&2
@@ -44,9 +64,14 @@ cp Resources/AppIcon.icns Resources/Signal.svg Resources/silero-vad-v6.2-F32.ggu
 licenses="$app/Contents/Resources/Licenses"
 mkdir -p "$licenses/transcribe.cpp"
 cp LICENSE Resources/llama-LICENSE Resources/silero-vad-LICENSE "$licenses/"
+[ -f .build/checkouts/FloatingPermissions/LICENSE ] || die '.build/checkouts/FloatingPermissions/LICENSE missing; run swift package resolve first.'
 cp .build/checkouts/FloatingPermissions/LICENSE "$licenses/FloatingPermissions-LICENSE"
-cp .build/artifacts/*/Sparkle/LICENSE "$licenses/Sparkle-LICENSE"
-cp .build/artifacts/*/CTranscribe/TranscribeCpp.xcframework/LICENSE* "$licenses/transcribe.cpp/"
+sparkle_license=$(find .build/artifacts -path '*/Sparkle/LICENSE' -type f | sort)
+[ "$(printf '%s\n' "$sparkle_license" | grep -c .)" = 1 ] || die "expected exactly one Sparkle license under .build/artifacts, found: $sparkle_license"
+cp "$sparkle_license" "$licenses/Sparkle-LICENSE"
+transcribe_licenses=$(find .build/artifacts -path '*/CTranscribe/TranscribeCpp.xcframework/LICENSE*' -type f | sort)
+[ -n "$transcribe_licenses" ] || die 'no TranscribeCpp licenses found under .build/artifacts; run swift package resolve first.'
+cp $transcribe_licenses "$licenses/transcribe.cpp/"
 
 identity=${CUE_SIGN_IDENTITY:-}
 if [ -z "$identity" ]; then
@@ -54,23 +79,24 @@ if [ -z "$identity" ]; then
         identity='Cue Local Development'
     else
         identity=-
+        echo 'build-app: no "Cue Local Development" identity found; signing ad hoc.' >&2
+        echo '  macOS permissions may reset between builds. Set CUE_SIGN_IDENTITY to a stable identity.' >&2
     fi
 fi
+step "sign ($identity)"
 for framework in "$app"/Contents/Frameworks/CTranscribe.framework "$app"/Contents/Frameworks/llama.framework; do
     codesign --force --sign "$identity" "$framework"
 done
 # Staged installs include the CLI. Only package.sh enables the release feed.
 if [ -n "${CUE_PACKAGE_DIR:-}" ]; then
+    step "build cue CLI ($configuration)"
     swift build -c "$configuration" --product cue -Xlinker -rpath -Xlinker '@executable_path/../Frameworks'
     mkdir -p "$app/Contents/Helpers"
+    [ -f .build/checkouts/swift-argument-parser/LICENSE.txt ] || die '.build/checkouts/swift-argument-parser/LICENSE.txt missing; run swift package resolve first.'
     cp .build/checkouts/swift-argument-parser/LICENSE.txt "$app/Contents/Resources/Licenses/swift-argument-parser-LICENSE"
     cli="$app/Contents/Helpers/cue"
-    cp "$(swift build -c "$configuration" --show-bin-path)/cue" "$cli"
-    otool -l "$cli" | awk '/cmd LC_RPATH/ { getline; getline; sub(/^ *path /, ""); sub(/ \(offset .*/, ""); print }' | while read -r path; do
-        case "$path" in
-            /*/PackageFrameworks) install_name_tool -delete_rpath "$path" "$cli" ;;
-        esac
-    done
+    cp "$bin/cue" "$cli"
+    delete_package_rpath "$cli"
     # Strip SwiftPM's local debug paths before signing the final executables.
     if [ "$configuration" = release ]; then strip -S "$app/Contents/MacOS/Cue" "$cli"; fi
     codesign --force --sign "$identity" "$cli"
@@ -84,13 +110,23 @@ if [ -n "${CUE_PACKAGE_DIR:-}" ]; then
     exit 0
 fi
 
-# Replace individual files rather than moving an open app or rewriting mapped pages.
-for file in Frameworks Resources/Licenses Info.plist Resources/AppIcon.icns Resources/Signal.svg _CodeSignature/CodeResources MacOS/Cue; do
-    target=".build/Cue.app/Contents/$file"
-    mkdir -p "$(dirname "$target")"
-    if [ -d "$target" ]; then mv "$target" "$stage/previous-${file##*/}"; fi
-    mv -f "$app/Contents/$file" "$target"
-done
-codesign --verify --deep --strict .build/Cue.app
-# In-place replacements leave the bundle timestamp stale for macOS icon services.
-touch .build/Cue.app
+# Swap the staged bundle into .build/Cue.app, keeping the previous bundle
+# until the new one verifies, so a failure restores the old app.
+target=.build/Cue.app
+previous=.build/Cue.app.previous
+if [ -e "$previous" ] && [ ! -e "$target" ]; then
+    mv "$previous" "$target"  # restore from an interrupted swap
+fi
+if [ -e "$target" ]; then
+    mv "$target" "$previous"
+fi
+mv "$app" "$target"
+if ! codesign --verify --deep --strict "$target"; then
+    mv "$target" "$stage/failed-Cue.app"
+    if [ -e "$previous" ]; then
+        mv "$previous" "$target"
+    fi
+    die "codesign verification failed for $target; previous bundle restored."
+fi
+rm -rf "$previous"
+step "installed $target"
