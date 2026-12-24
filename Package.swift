@@ -21,8 +21,8 @@ let package = Package(
         ),
         .binaryTarget(
             name: "llama",
-            url: "https://github.com/ggml-org/llama.cpp/releases/download/b13563/llama-b13563-xcframework.zip",
-            checksum: "7ce8f1ce131f6972d1e79c7b7f7e216d812b895f47476762eacbdabc19ac4eaf"
+            url: "https://github.com/ggml-org/llama.cpp/releases/download/b13683/llama-b13683-xcframework.zip",
+            checksum: "8167a2d23743b65a1dad01a1b1fcb0caccf2fbbc63cdbd0712c2c9e8c45470b6"
         ),
         .binaryTarget(
             name: "CTranscribe",
