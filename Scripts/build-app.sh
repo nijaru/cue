@@ -55,6 +55,17 @@ for framework in CTranscribe llama Sparkle; do
     [ -d "$bin/$framework.framework" ] || die "$bin/$framework.framework missing after build; run swift package resolve and rebuild."
     ditto "$bin/$framework.framework" "$app/Contents/Frameworks/$framework.framework"
 done
+# Thin the re-signed engines to the host architecture. The xcframeworks ship
+# universal slices, but this distribution is Apple Silicon only; Sparkle is
+# left untouched so its vendor signature survives.
+if [ "$(uname -m)" = arm64 ]; then
+    for framework in CTranscribe llama; do
+        binary="$app/Contents/Frameworks/$framework.framework/Versions/A/$framework"
+        tmp="$stage/$framework-arm64"
+        lipo -thin arm64 -output "$tmp" "$binary" || die "lipo -thin arm64 failed for $framework."
+        mv "$tmp" "$binary"
+    done
+fi
 cp Resources/Info.plist "$app/Contents/Info.plist"
 if plutil -extract SUFeedURL raw "$app/Contents/Info.plist" >/dev/null 2>&1; then
     echo 'Source builds must not include an update feed.' >&2
