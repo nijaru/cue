@@ -80,7 +80,11 @@ public enum Transcription {
     public static func transcribe(file: URL, model: SpeechModel = .selected,
                                   language: String? = nil) async throws -> String {
         guard model.installed else { throw CueError.missingModel }
-        return try await recognize(decode(file)[...], model: model, language: language)
+        // Overlap cold model startup with decoding without holding the pool during file I/O.
+        async let ready: Void = prewarm(model)
+        let samples = try await decode(file)
+        try await ready
+        return try await recognize(samples[...], model: model, language: language)
     }
 
     /// Input is mono, 16 kHz floating-point PCM. Don't trim imported files.
