@@ -41,7 +41,7 @@ if [ "$mode" = package ] && [ "$(uname -m)" != arm64 ]; then
     fail "package.sh requires Apple Silicon (arm64); found $(uname -m)."
 fi
 if [ "$(uname -m)" != arm64 ]; then
-    echo "    warning: non-arm64 host; app builds are universal, but release packaging is Apple Silicon only." >&2
+    echo "    warning: building for $(uname -m); packaging requires Apple Silicon." >&2
 fi
 
 # Swift 6.3 or later (FloatingPermissions declares swift-tools-version 6.3).
@@ -65,7 +65,7 @@ esac
 sdk_version=$(xcrun --show-sdk-version 2>/dev/null) || fail "xcrun --show-sdk-version failed; install the Command Line Tools or Xcode."
 echo "    SDK $sdk_version"
 
-for tool in ditto codesign otool install_name_tool plutil security; do
+for tool in git ditto codesign otool install_name_tool plutil security lipo strip; do
     command -v "$tool" >/dev/null 2>&1 || fail "$tool not available; install the Command Line Tools or Xcode."
 done
 
@@ -74,10 +74,10 @@ case "$mode" in
         command -v python3 >/dev/null 2>&1 || fail "python3 not available (needed by Scripts/version.py)."
         command -v shasum >/dev/null 2>&1 || fail "shasum not available (needed by package.sh / sign-updates.sh)."
         ;;
-    sign)
-        command -v xmllint >/dev/null 2>&1 || fail "xmllint not available (needed by sign-updates.sh)."
-        command -v unzip >/dev/null 2>&1 || fail "unzip not available (needed by sign-updates.sh)."
-        ;;
 esac
+if [ "$mode" = sign ]; then
+    command -v xmllint >/dev/null 2>&1 || fail "xmllint not available (needed by sign-updates.sh)."
+    command -v unzip >/dev/null 2>&1 || fail "unzip not available (needed by sign-updates.sh)."
+fi
 
 echo "preflight: OK"

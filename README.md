@@ -12,9 +12,13 @@ Cue is a macOS menu bar app for dictation and audio file transcription. All proc
 
 ## Installation
 
-Requires macOS 15 or later on Apple Silicon.
+[Download Cue for Apple Silicon](https://github.com/nijaru/cue/releases/download/prebuilt/Cue-prebuilt-macos-arm64.zip) · macOS 15 or later
 
-[Build from source](DEVELOPMENT.md#building-cue) · [GitHub Releases](https://github.com/nijaru/cue/releases)
+Unzip the download and drag `Cue.app` to Applications. Open Cue and choose a speech model to download.
+
+The [prebuilt snapshot](https://github.com/nijaru/cue/releases/tag/prebuilt) isn’t notarized. If macOS blocks the first launch, open **System Settings → Privacy & Security**, scroll to **Security**, and click **Open Anyway** next to Cue.
+
+To update, quit Cue and replace it with a fresh download. You can also [build from source](DEVELOPMENT.md#building-cue).
 
 ## Models
 
@@ -28,9 +32,10 @@ The app and CLI share models. Both Cohere models also support explicit language 
 
 ## CLI
 
-Packaged builds include `cue` in `Cue.app/Contents/Helpers/`. The CLI runs independently of the app and writes transcripts to standard output.
+The bundled CLI runs independently of the app and writes transcripts to standard output. To use it in your current shell:
 
 ```sh
+export PATH="/Applications/Cue.app/Contents/Helpers:$PATH"
 cue models install nano
 cue transcribe --model nano recording.m4a > transcript.txt
 ```

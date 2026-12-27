@@ -82,7 +82,9 @@ sparkle_license=$(find .build/artifacts -path '*/Sparkle/LICENSE' -type f | sort
 cp "$sparkle_license" "$licenses/Sparkle-LICENSE"
 transcribe_licenses=$(find .build/artifacts -path '*/CTranscribe/TranscribeCpp.xcframework/LICENSE*' -type f | sort)
 [ -n "$transcribe_licenses" ] || die 'no TranscribeCpp licenses found under .build/artifacts; run swift package resolve first.'
-cp $transcribe_licenses "$licenses/transcribe.cpp/"
+printf '%s\n' "$transcribe_licenses" | while IFS= read -r license; do
+    cp "$license" "$licenses/transcribe.cpp/"
+done
 
 identity=${CUE_SIGN_IDENTITY:-}
 if [ -z "$identity" ]; then
@@ -125,19 +127,25 @@ fi
 # until the new one verifies, so a failure restores the old app.
 target=.build/Cue.app
 previous=.build/Cue.app.previous
-if [ -e "$previous" ] && [ ! -e "$target" ]; then
-    mv "$previous" "$target"  # restore from an interrupted swap
+if [ -e "$previous" ]; then
+    if [ ! -e "$target" ]; then
+        mv "$previous" "$target"
+    elif codesign --verify --deep --strict "$target"; then
+        rm -rf "$previous"
+    else
+        die "Interrupted swap: check $target and $previous before rebuilding."
+    fi
 fi
 if [ -e "$target" ]; then
     mv "$target" "$previous"
 fi
-mv "$app" "$target"
-if ! codesign --verify --deep --strict "$target"; then
-    mv "$target" "$stage/failed-Cue.app"
+if ! mv "$app" "$target" || ! codesign --verify --deep --strict "$target"; then
+    if [ -e "$target" ]; then mv "$target" "$stage/failed-Cue.app"; fi
     if [ -e "$previous" ]; then
         mv "$previous" "$target"
+        die "Failed to install $target; previous bundle restored."
     fi
-    die "codesign verification failed for $target; previous bundle restored."
+    die "Failed to install $target."
 fi
 rm -rf "$previous"
 step "installed $target"

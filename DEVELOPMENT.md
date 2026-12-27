@@ -15,7 +15,7 @@ open .build/Cue.app
 
 `Scripts/build-app.sh` signs with `CUE_SIGN_IDENTITY` if set, otherwise a local `Cue Local Development` certificate if available, falling back to ad hoc signing (which can reset macOS permissions between builds — the script warns when this happens). Set `CUE_BUILD_CONFIG=release` for a release bundle. It resolves dependencies first, so a network or checksum failure is reported before compilation.
 
-For the CLI alone, run `swift build -c release --product cue` and install the resulting `cue` executable in a directory on your `PATH`.
+To run the CLI from a checkout, use `swift run -c release cue --help`. For a standalone installation, keep the bundled CLI inside `Cue.app` so it can find its frameworks. Add `/Applications/Cue.app/Contents/Helpers` to your `PATH`.
 
 For a local release-mode build with the bundled CLI and no update feed, run:
 
@@ -26,6 +26,10 @@ CUE_PACKAGE_DIR="$stage" CUE_BUILD_CONFIG=release sh Scripts/build-app.sh
 ```
 
 Quit Cue before replacing an installed copy with `$stage/Cue.app`. Keep the same signing identity to preserve permissions. Never distribute a development-signed build.
+
+## Prebuilt snapshot
+
+Run `sh Scripts/package.sh --prebuilt` on Apple Silicon. It creates `.build/dist/Cue-prebuilt-macos-arm64.zip` and its `.sha256` file, verifies the extracted app, and tests the bundled CLI. The snapshot is ad hoc signed and has no Sparkle feed. It doesn’t require a version change or the update signing key.
 
 ## Release builds
 
@@ -39,7 +43,7 @@ The **Build macOS release** workflow runs the test job on push and pull request,
 
 ### Signing updates
 
-Source builds show **View Releases…** in the menu bar and General settings. Rebuild from source to update them. Packaged builds use Sparkle and show **Check for Updates…** instead. Packaged builds check daily by default. General settings also offers hourly, weekly and manual checks. A dot on the idle menu bar icon and **View Update…** indicate a pending update. Automatic installation is opt-in. Direct downloads and Homebrew use the same ZIP; the cask should declare `auto_updates true`.
+Source builds and prebuilt snapshots show **View Releases…** in the menu bar and General settings. Versioned release builds use Sparkle and show **Check for Updates…** instead. They check daily by default. General settings also offers hourly, weekly and manual checks. A dot on the idle menu bar icon and **View Update…** indicate a pending update. Automatic installation is opt-in. Direct downloads and Homebrew use the same ZIP; the cask should declare `auto_updates true`.
 
 After packaging and before tagging, run `sh Scripts/sign-updates.sh` on the signing Mac. It uses the `com.nijaru.Cue` Sparkle key in Keychain to generate `.build/dist/appcast.xml` and verify both signatures. Keep a secure backup of the signing key. Never commit it or send it to CI.
 
@@ -88,4 +92,4 @@ Shortcut tests feed decoded events directly to the monitor. They don't verify ma
 | `checksum mismatch` / network error during `resolve dependencies` | Binary target download failed. Check the network, then re-run `sh Scripts/build-app.sh`. |
 | `expected exactly one … under .build/artifacts` | SwiftPM artifact layout differs from a clean build. Delete `.build` and re-run; report the output if it persists. |
 | `PackageFrameworks rpath remains` | Packaging failed to strip SwiftPM's local rpath. Delete `.build` and re-run; report the output. |
-| Ad-hoc signing warning, then permission prompts reset | No `Cue Local Development` identity. Set `CUE_SIGN_IDENTITY` to a stable identity for local development.
+| Ad-hoc signing warning, then permission prompts reset | No `Cue Local Development` identity. Set `CUE_SIGN_IDENTITY` to a stable identity for local development. |
