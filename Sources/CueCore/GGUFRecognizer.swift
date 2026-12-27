@@ -51,6 +51,7 @@ actor GGUFRecognizer {
         guard let count = Int32(exactly: samples.count), count > 0 else { throw CueError.invalidAudio }
         var params = transcribe_run_params()
         transcribe_run_params_init(&params)
+        params.timestamps = TRANSCRIBE_TIMESTAMPS_NONE
         if supportsClean { params.transcript_style = TRANSCRIBE_TRANSCRIPT_STYLE_CLEAN }
         let handle = session.handle
         let status = (language ?? "").withCString { code in
