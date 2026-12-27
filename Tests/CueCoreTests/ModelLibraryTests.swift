@@ -18,6 +18,42 @@ struct ModelLibraryTests {
         }
     }
 
+    @Test func verificationTracksInstalledFileAcrossLoads() async throws {
+        try await inLibrary { folder in
+            let file = folder.appending(path: "model.gguf")
+            let cache = folder.appending(path: "cache")
+            let fm = FileManager.default
+            let date = Date(timeIntervalSince1970: 1_700_000_000)
+            try Data("good".utf8).write(to: file)
+            try fm.setAttributes([.modificationDate: date], ofItemAtPath: file.path)
+            let asset = ModelAsset(url: file, bytes: 4, sha256: try ModelAsset.digest(file))
+            try asset.verifyForLoad(cache: cache)
+            let record = cache.appending(component: asset.sha256)
+            try fm.setAttributes([.modificationDate: date], ofItemAtPath: record.path)
+            try asset.verifyForLoad(cache: cache)
+            #expect(try record.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate == date)
+
+            let stamp = try Data(contentsOf: record)
+            try Data("broken".utf8).write(to: record)
+            try asset.verifyForLoad(cache: cache)
+            #expect(try Data(contentsOf: record) == stamp)
+            let repinned = ModelAsset(url: file, bytes: 4, sha256: String(repeating: "0", count: 64))
+            #expect(throws: CueError.invalidDownload("model.gguf")) { try repinned.verifyForLoad(cache: cache) }
+
+            // A same-size edit with restored mtime must invalidate the cached check.
+            let handle = try FileHandle(forWritingTo: file)
+            try handle.write(contentsOf: Data("oops".utf8))
+            try handle.close()
+            try fm.setAttributes([.modificationDate: date], ofItemAtPath: file.path)
+            #expect(throws: CueError.invalidDownload("model.gguf")) { try asset.verifyForLoad(cache: cache) }
+
+            try Data("good".utf8).write(to: file, options: .atomic)
+            try asset.verifyForLoad(cache: cache)
+            try Data("oops".utf8).write(to: file, options: .atomic)
+            #expect(throws: CueError.invalidDownload("model.gguf")) { try asset.verifyForLoad(cache: cache) }
+        }
+    }
+
     @Test func pinnedCatalog() {
         #expect(SpeechModel.catalog.map(\.role) == ["Balanced", "Fast", "Quality"])
         #expect(SpeechModel.catalog.map(\.size) == ["335 MB", "486 MB", "1.4 GB"])

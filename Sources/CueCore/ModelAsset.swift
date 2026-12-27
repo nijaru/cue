@@ -37,6 +37,30 @@ package struct ModelAsset: Sendable {
         guard matches(file), try Self.digest(file) == sha256 else { throw CueError.invalidDownload(filename) }
     }
 
+    // Only reuse verification for installed files. Downloads and imports always
+    // hash their staged bytes, and deleting the cache just forces a recheck.
+    package func verifyForLoad(cache: URL = URL.cachesDirectory.appending(path: "Cue/VerifiedModels")) throws {
+        try Task.checkCancellation()
+        let record = cache.appending(component: sha256)
+        guard let stamp = fileStamp() else { return try verify(url) }
+        if (try? Data(contentsOf: record)) == stamp { return }
+
+        try verify(url)
+        guard fileStamp() == stamp else { throw CueError.invalidDownload(filename) }
+        try? FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
+        try? stamp.write(to: record, options: .atomic)
+    }
+
+    // Include inode for replacements and ctime for edits that restore mtime.
+    private func fileStamp() -> Data? {
+        var info = stat()
+        guard lstat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+              info.st_size == downloadBytes else { return nil }
+        let modified = info.st_mtimespec, changed = info.st_ctimespec
+        let identity = "\(info.st_dev):\(info.st_ino):\(info.st_size)"
+        return Data("\(identity):\(modified.tv_sec):\(modified.tv_nsec):\(changed.tv_sec):\(changed.tv_nsec)".utf8)
+    }
+
     package func install(from download: URL, progress: @escaping @Sendable (Double) -> Void,
                          commit: @Sendable (URL) async throws -> Void) async throws {
         if (try? verify(url)) != nil { return }

@@ -16,7 +16,7 @@ actor Cleanup {
         guard !stopping, !Task.isCancelled else { throw CancellationError() }
         if engine?.id != model.id {
             release()
-            try model.asset.verify(model.asset.url)
+            try model.asset.verifyForLoad()
             guard let decoder = CleanupDecoder(file: model.asset.url, imported: model.imported) else {
                 throw CueError.engine("Couldn’t load \(model.name).")
             }
