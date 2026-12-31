@@ -12,7 +12,8 @@ import Testing
 }
 
 @Test func speechDetectorRejectsHumClicksAndToneBursts() throws {
-    var room = (0..<32_000).map { 0.005 * sin(Float($0) * (2 * .pi * 60 / 16_000)) }
+    let humRadiansPerSample = 2 * Float.pi * 60 / 16_000
+    var room = (0..<32_000).map { 0.005 * sin(Float($0) * humRadiansPerSample) }
     for i in stride(from: 1000, to: room.count, by: 4000) { room[i] += 0.2 }
     #expect(try !SpeechDetector.containsSpeech(Transcription.prepare(room[...])))
     var correction = [Float](repeating: 0, count: 8000)
