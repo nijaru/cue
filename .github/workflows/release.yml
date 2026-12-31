@@ -12,12 +12,23 @@ permissions:
 
 jobs:
   test:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+      - &select-xcode
+        name: Select Xcode 27.3
+        shell: bash
+        run: |
+          developer=/Applications/Xcode_27.3.app/Contents/Developer
+          if [ -d "$developer" ]; then
+            echo "DEVELOPER_DIR=$developer" >> "$GITHUB_ENV"
+          else
+            # Local Arbitre runs can use an unversioned Xcode.app.
+            xcodebuild -version | grep -Fx 'Xcode 27.3'
+          fi
       - run: sh Scripts/preflight.sh test
       - run: python3 -B Scripts/test_version.py
       - run: swift test
@@ -28,12 +39,13 @@ jobs:
   package:
     if: github.event_name == 'workflow_dispatch'
     needs: test
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+      - *select-xcode
       - run: sh Scripts/package.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

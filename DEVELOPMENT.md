@@ -1,8 +1,8 @@
 # Building Cue
 
-Use Swift 6.3 or later on a Mac running macOS 15 or later. The Swift 6.3 floor comes from `FloatingPermissions` (`swift-tools-version: 6.3`), not from Cue's own code. `Package.swift` declares the same floor.
+Building from source requires Swift 6.4 or later. CI uses Xcode 27.3. The app still runs on macOS 15 or later.
 
-Building the app needs only the Command Line Tools (SwiftPM, the macOS SDK, and `ditto`/`codesign`/`otool`/`plutil`). Running the tests reliably needs full Xcode 26 or later, or a standalone Swift 6.3+ toolchain — CLT-only installs can fail intermittently on Swift Testing macro loading (swiftlang/swift-build#1870). The build scripts check these prerequisites with `Scripts/preflight.sh` and print what they find before compiling.
+Building the app needs only the Command Line Tools (SwiftPM, the macOS SDK, and `ditto`/`codesign`/`otool`/`plutil`). Running the tests reliably needs full Xcode 27 or later, or a standalone Swift 6.4+ toolchain — CLT-only installs can fail intermittently on Swift Testing macro loading (swiftlang/swift-build#1870). The build scripts check these prerequisites with `Scripts/preflight.sh` and print what they find before compiling.
 
 Building and testing are separate: `swift test` is verification, not a prerequisite for building. To build the app:
 
@@ -95,7 +95,7 @@ Shortcut tests feed decoded events directly to the monitor. They don't verify ma
 
 | Failure | Likely cause |
 | --- | --- |
-| `preflight: Swift … found; Cue requires Swift 6.3` | CLT ships the Swift version for that macOS major. Install Xcode 26+ or a standalone Swift 6.3+ toolchain. |
+| `preflight: Swift … found; Cue requires Swift 6.4` | CLT ships the Swift version for that macOS major. Install Xcode 27+ or a standalone Swift 6.4+ toolchain. |
 | `TestingMacros … plugin not found` / `no such module 'Testing'` | CLT-only Swift Testing issue. Retry once, or use full Xcode / standalone Swift. Building the app is unaffected. |
 | `checksum mismatch` / network error during `resolve dependencies` | Binary target download failed. Check the network, then re-run `sh Scripts/build-app.sh`. |
 | `expected exactly one … under .build/artifacts` | SwiftPM artifact layout differs from a clean build. Delete `.build` and re-run; report the output if it persists. |

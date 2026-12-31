@@ -44,11 +44,11 @@ if [ "$(uname -m)" != arm64 ]; then
     echo "    warning: building for $(uname -m); packaging requires Apple Silicon." >&2
 fi
 
-# Swift 6.3 or later (FloatingPermissions declares swift-tools-version 6.3).
+# Keep the compiler minimum in sync with Package.swift.
 swift_version=$(swift --version 2>/dev/null | head -n 1 | sed -E 's/.*version ([0-9]+\.[0-9]+).*/\1/') \
-    || fail "swift not available; install Xcode 26 or later or a standalone Swift 6.3+ toolchain."
+    || fail "swift not available; install Xcode 27 or later or a standalone Swift 6.4+ toolchain."
 [ -n "$swift_version" ] || fail "could not parse swift --version output."
-at_least 6 3 "$swift_version" || fail "Swift $swift_version found; Cue requires Swift 6.3 or later (install Xcode 26 or later, or a standalone Swift 6.3+ toolchain)."
+at_least 6 4 "$swift_version" || fail "Swift $swift_version found; Cue requires Swift 6.4 or later (install Xcode 27 or later, or a standalone Swift 6.4+ toolchain)."
 echo "    Swift $swift_version"
 
 developer_dir=$(xcode-select -p 2>/dev/null) || fail "xcode-select failed; install the Command Line Tools or Xcode."
