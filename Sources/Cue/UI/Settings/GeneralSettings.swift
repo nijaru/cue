@@ -23,12 +23,12 @@ struct GeneralSettings: View {
                         }
                     }
                     Picker("Check for updates", selection: Binding(
-                        get: { updates.schedule }, set: updates.setSchedule)) {
+                        get: { updates.schedule }, set: { updates.setSchedule($0) })) {
                         ForEach(CheckSchedule.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }
                     if updates.schedule != .manual {
                         Toggle("Automatically install updates", isOn: Binding(
-                            get: { updates.install }, set: updates.setInstall))
+                            get: { updates.install }, set: { updates.setInstall($0) }))
                     }
                 } else {
                     LabeledContent("Source build") {

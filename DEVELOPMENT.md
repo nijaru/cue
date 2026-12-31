@@ -39,7 +39,15 @@ Run `sh Scripts/package.sh` on Apple Silicon to build the app and bundled CLI in
 
 To verify a clean, committed checkout builds and packages end to end (including `package.sh`), run `sh Scripts/verify-clean-build.sh`. It clones HEAD into a temp directory and aborts on a dirty working tree.
 
-The **Build macOS release** workflow runs the test job on push and pull request, and the package job only on manual dispatch (after the test job passes). It does not publish a GitHub release; the ZIP and checksum are uploaded as workflow artifacts for manual attachment. To run the trusted workflow locally with [Arbitre](https://github.com/jdx/arbitre), use `arbitre run release -e workflow_dispatch --in-place --sandbox=off`. SwiftPM needs to create its own sandbox.
+Before pushing, run the same checks as a pull request locally with [Arbitre](https://github.com/jdx/arbitre):
+
+```sh
+arbitre run release -e pull_request --in-place --sandbox=off
+```
+
+Only run this on trusted code. SwiftPM needs to create its own sandbox.
+
+The **Build macOS release** workflow runs tests on pull requests and manual dispatch, not on pushes to main. Manual dispatch also packages the app after tests pass and uploads the ZIP and checksum as workflow artifacts. It does not publish a release. To include packaging locally, replace `pull_request` with `workflow_dispatch`.
 
 ### Signing updates
 
